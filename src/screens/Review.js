@@ -1,0 +1,171 @@
+import React from 'react';
+import { Text, View } from 'react-native';
+import { areaColor, F, useTheme } from '../theme';
+import { useNav, useStore } from '../store';
+import { useBilling } from '../billing';
+import { Bars, Btn, Card, Dot, Input, Locked, ProgressBar, Row, Screen, T } from '../components';
+import { MONTHS, MOODS, REVIEW_QUESTIONS, thousands, today, yearInfo, yearStats } from '../utils';
+
+function Num({ n, label }) {
+  const th = useTheme();
+  return (
+    <View style={{ width: '50%', paddingVertical: 12, paddingRight: 12 }}>
+      <Text style={{ fontFamily: F.serif, fontSize: 34, lineHeight: 38, color: th.ink }}>{n}</Text>
+      <T v="small">{label}</T>
+    </View>
+  );
+}
+
+const big = (n) => (n >= 1e6 ? `${Math.round(n / 1e5) / 10}M` : thousands(Math.round(n)));
+
+// A look back at the plan year: numbers, then private reflection questions.
+// The answers stay on the phone with the journal and are never sent to the coaches.
+export default function Review() {
+  const th = useTheme();
+  const { set, days, updateSet } = useStore();
+  const { premium } = useBilling();
+  const { setWelcomeNewYear } = useNav();
+  const year = set.year;
+  const st = yearStats(set, days, year);
+  const info = yearInfo(year);
+  const r = set.reviews[year] || { answers: {}, word: '', done: false };
+  const over = today() > `${year}-11-30`;
+  const edit = (fn) =>
+    updateSet((s) => {
+      const cur = s.reviews[year] || { answers: {}, word: '', snooze: null, done: false, goals: [] };
+      fn(cur);
+      s.reviews[year] = cur;
+    });
+  const finish = () =>
+    edit((c) => {
+      c.done = true;
+      c.goals = set.goals.map((g) => ({ title: g.title, cur: g.cur, target: g.target, unit: g.unit }));
+      c.planWord = set.word;
+    });
+  const habitRows = set.habits
+    .map((h) => ({ h, n: st.habits[h.id] || 0 }))
+    .sort((a, b) => b.n - a.n);
+  const maxMonth = Math.max(1, ...st.months.map((m) => m.active));
+  const nextYear = year + 1;
+
+  return (
+    <Screen>
+      <View style={{ gap: 8, paddingBottom: 20 }}>
+        <Text style={{ fontFamily: F.serif, fontSize: 40, lineHeight: 44, color: th.ink }}>
+          {year} <Text style={{ fontFamily: F.serifItalic, color: th.deep }}>in review</Text>
+        </Text>
+        <T mute>
+          {set.word.trim() ? `Your year of ${set.word.trim()}. ` : ''}
+          {info.before ? `${year} hasn’t started yet, so this fills in as you go.` : over ? 'Take ten quiet minutes to look back.' : `So far: day ${info.dayN} of ${info.len}.`}
+        </T>
+      </View>
+
+      <Card>
+        <T v="h3">Your year in numbers</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          <Num n={st.active} label={st.active === 1 ? 'day you showed up' : 'days you showed up'} />
+          <Num n={thousands(st.ticks)} label="habits ticked" />
+          <Num n={st.bestStreak} label="longest streak, in days" />
+          <Num n={`${st.goalsDone} of ${st.goals}`} label="goals reached" />
+          <Num n={big(st.water)} label="litres of water" />
+          <Num n={big(st.reading)} label="pages read" />
+          <Num n={big(st.steps)} label="steps" />
+          <Num n={st.journal} label={st.journal === 1 ? 'journal entry' : 'journal entries'} />
+        </View>
+      </Card>
+
+      {premium ? (
+        <>
+          <Card>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T v="h3">Month by month</T>
+              {st.bestMonth ? <T v="small">Best: {st.bestMonth}</T> : null}
+            </Row>
+            <Bars
+              values={st.months.map((m) => m.active / maxMonth)}
+              labels={MONTHS.map((m) => m[0])}
+              highlight={st.bestMonth ? MONTHS.indexOf(st.bestMonth) : -1}
+              height={80}
+            />
+            <T v="small">Days with something logged, each month.</T>
+          </Card>
+          <Card>
+            <T v="h3">Your habits</T>
+            {habitRows.length === 0 ? <T v="empty">No habits this year.</T> : null}
+            {habitRows.map(({ h, n }) => {
+              const a = set.areas.find((x) => x.id === h.area) || set.areas[0];
+              return (
+                <View key={h.id} style={{ gap: 6 }}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <Row gap={8} style={{ flex: 1 }}><Dot color={areaColor(a.c, th)} size={6} /><T numberOfLines={1} style={{ flexShrink: 1 }}>{h.name}</T></Row>
+                    <T v="small">{n} {n === 1 ? 'day' : 'days'}</T>
+                  </Row>
+                  <ProgressBar value={info.dayN ? n / info.dayN : 0} color={areaColor(a.c, th)} />
+                </View>
+              );
+            })}
+          </Card>
+          <Card>
+            <T v="h3">How it felt</T>
+            <T mute>
+              {st.energy != null ? `Average energy ${Math.round(st.energy * 10) / 10} out of 10. ` : ''}
+              {st.checkins ? `${st.checkins} weekly check-ins; most often “${MOODS[st.moods.indexOf(Math.max(...st.moods))]}”.` : 'No weekly check-ins yet.'}
+            </T>
+            {st.goals ? (
+              <View style={{ gap: 6 }}>
+                {set.goals.map((g) => (
+                  <Row key={g.id} style={{ justifyContent: 'space-between' }}>
+                    <T numberOfLines={1} style={{ flex: 1 }}>{g.title}</T>
+                    <T v="small" c={g.cur >= g.target ? th.deep : th.mute}>{g.cur >= g.target ? 'Done' : `${thousands(g.cur)} of ${thousands(g.target)}`}</T>
+                  </Row>
+                ))}
+              </View>
+            ) : null}
+          </Card>
+        </>
+      ) : (
+        <Card>
+          <Locked text="Month by month, every habit, your energy and moods across the year." reason="See your whole year in detail with Premium." />
+        </Card>
+      )}
+
+      <Card>
+        <View style={{ gap: 4 }}>
+          <T v="h3">Reflect</T>
+          <T v="small">Private: these stay on your phone, like your journal.</T>
+        </View>
+        {REVIEW_QUESTIONS.map((q) => (
+          <View key={q.id} style={{ gap: 6 }}>
+            <T>{q.id === 'carry' ? `What do you want to carry into ${nextYear}?` : q.id === 'leave' ? `What will you leave behind in ${year}?` : q.q}</T>
+            <Input
+              multiline
+              accessibilityLabel={q.q}
+              placeholder="Write a few lines…"
+              value={r.answers[q.id] || ''}
+              onChangeText={(v) => edit((c) => { c.answers[q.id] = v; })}
+            />
+          </View>
+        ))}
+        <View style={{ gap: 6 }}>
+          <T>{year} in one word</T>
+          <Input big style={{ color: th.deep, fontFamily: F.serifItalic }} placeholder="e.g. Growth" value={r.word} onChangeText={(v) => edit((c) => { c.word = v; })} accessibilityLabel={`${year} in one word`} />
+        </View>
+      </Card>
+
+      <Card>
+        {r.done ? (
+          <>
+            <T v="h3">Ready for {nextYear}?</T>
+            <T mute>Choose a new word, keep the habits that worked and carry over unfinished goals. Your {year} data stays.</T>
+            <Btn title={`Plan ${nextYear}`} onPress={() => setWelcomeNewYear(true)} style={{ alignSelf: 'flex-start', backgroundColor: th.rose, borderColor: th.rose }} textStyle={{ color: th.onRose, fontFamily: F.sansBold }} />
+          </>
+        ) : (
+          <>
+            <T mute>Finished looking back? Mark your review done, then plan {nextYear}.</T>
+            <Btn title="Finish my review" onPress={finish} style={{ alignSelf: 'flex-start' }} />
+          </>
+        )}
+      </Card>
+    </Screen>
+  );
+}

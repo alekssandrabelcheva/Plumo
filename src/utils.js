@@ -1,0 +1,503 @@
+// Dates are always LOCAL calendar dates ('YYYY-MM-DD'). Never use toISOString().
+
+// The year being planned. In December people are already planning the next one.
+export function planYearFor(t = today()) {
+  const y = Number(t.slice(0, 4));
+  return t.slice(5, 7) === '12' ? y + 1 : y;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+export function iso(d = new Date()) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function parse(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d, 12); // noon avoids DST edge cases
+}
+
+export function today() {
+  return iso(new Date());
+}
+
+export function addDays(s, n) {
+  const d = parse(s);
+  d.setDate(d.getDate() + n);
+  return iso(d);
+}
+
+// Monday of the week containing the date (weeks run Monday → Sunday).
+export function monday(s = today()) {
+  const d = typeof s === 'string' ? parse(s) : new Date(s.getFullYear(), s.getMonth(), s.getDate(), 12);
+  const dow = (d.getDay() + 6) % 7; // 0 = Monday
+  d.setDate(d.getDate() - dow);
+  return iso(d);
+}
+
+export function weekDates(mon) {
+  return [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(mon, i));
+}
+
+export function diffDays(a, b) {
+  // whole days from a to b
+  return Math.round((parse(b) - parse(a)) / 86400000);
+}
+
+export const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export function fmtDay(s) {
+  const d = parse(s);
+  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+export function fmtShort(s) {
+  const d = parse(s);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+export function fmtWeek(mon) {
+  const sun = addDays(mon, 6);
+  const a = parse(mon);
+  const b = parse(sun);
+  const left = a.getMonth() === b.getMonth() ? `${a.getDate()}` : fmtShort(mon);
+  return `${left} – ${fmtShort(sun)} ${b.getFullYear()}`;
+}
+
+export function isValidIso(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false;
+  return iso(parse(s)) === s;
+}
+
+let counter = 0;
+export function nid(prefix = 'x') {
+  counter = (counter + 1) % 1000;
+  return prefix + Date.now().toString(36) + counter.toString(36) + Math.random().toString(36).slice(2, 5);
+}
+
+export function thousands(n) {
+  return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+export function clamp(v, a, b) {
+  return Math.max(a, Math.min(b, v));
+}
+
+// ---------- Defaults & versioning ----------
+
+export const DEFAULT_TRACKERS = [
+  { id: 'water', name: 'Water', unit: 'glasses', goal: 6, step: 1, big: 2, bigLabel: 'bottle 0.5 L', litresPer: 0.25 },
+  { id: 'reading', name: 'Reading', unit: 'pages', goal: 20, step: 1 },
+  { id: 'steps', name: 'Steps', unit: 'steps', goal: 8000, step: 1000 },
+];
+
+export const DEFAULT_CALM = [
+  { id: 'c1', t: 'Five slow breaths' },
+  { id: 'c2', t: '10 minutes outside' },
+  { id: 'c3', t: 'Phone away for an hour' },
+];
+
+export const DEFAULT_AREAS = [
+  { id: 'a1', name: 'Career', c: 0 },
+  { id: 'a2', name: 'Health & wellness', c: 1 },
+  { id: 'a3', name: 'Love & family', c: 2 },
+  { id: 'a4', name: 'Personal growth', c: 3 },
+  { id: 'a5', name: 'Money', c: 4 },
+];
+
+export function defaults(year = planYearFor()) {
+  return {
+    year,
+    reviews: {}, // year -> { answers, word, snooze, done, goals }
+    sample: true,
+    onboarded: false, // false until the welcome setup is finished or skipped
+    trackers: DEFAULT_TRACKERS.map((t) => ({ ...t })),
+    people: [],
+    calm: DEFAULT_CALM.map((c) => ({ ...c })),
+    checkins: {},
+    word: '',
+    statement: '',
+    vision: {},
+    areas: DEFAULT_AREAS.map((a) => ({ ...a })),
+    habits: [
+      { id: 'h1', name: 'Move for 30 minutes', area: 'a2' },
+      { id: 'h2', name: 'Read 20 pages', area: 'a4' },
+      { id: 'h3', name: 'Deep work block', area: 'a1' },
+    ],
+    goals: [
+      {
+        id: 'g1', title: 'Read 24 books', area: 'a4', cur: 0, target: 24, unit: 'books', due: `${year}-12-31`,
+        ms: [
+          { id: 'm1', t: 'Pick the first three books', d: false },
+          { id: 'm2', t: '6 books by the end of March', d: false },
+        ],
+      },
+      {
+        id: 'g2', title: 'Run a 10K', area: 'a2', cur: 0, target: 10, unit: 'km', due: `${year}-09-30`,
+        ms: [
+          { id: 'm3', t: 'Run 3 km without stopping', d: false },
+          { id: 'm4', t: 'Sign up for a race', d: false },
+        ],
+      },
+    ],
+  };
+}
+
+const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const arr = (v) => Array.isArray(v);
+const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+const str = (v, d = '') => (typeof v === 'string' ? v : d);
+
+// Fills in anything missing so data saved by older versions still opens.
+// Extend this whenever the shape of Settings changes.
+export function migrate(input) {
+  const d = defaults();
+  const s = obj(input) ? { ...input } : {};
+
+  s.sample = typeof s.sample === 'boolean' ? s.sample : arr(s.goals) ? false : d.sample;
+  // Data saved before the welcome setup existed belongs to someone already set up.
+  s.onboarded = typeof s.onboarded === 'boolean' ? s.onboarded : !!(obj(input) && Object.keys(input).length > 0);
+  // Data saved before plan years existed was all for 2027.
+  s.year = Number.isInteger(s.year) && s.year > 2000 && s.year < 3000 ? s.year : obj(input) && Object.keys(input).length ? 2027 : d.year;
+  s.reviews = obj(s.reviews) ? s.reviews : {};
+  for (const k of Object.keys(s.reviews)) {
+    const r = obj(s.reviews[k]) ? s.reviews[k] : {};
+    const answers = obj(r.answers) ? r.answers : {};
+    s.reviews[k] = {
+      answers: Object.fromEntries(Object.entries(answers).filter(([, v]) => typeof v === 'string')),
+      word: str(r.word),
+      snooze: isValidIso(r.snooze) ? r.snooze : null,
+      done: !!r.done,
+      goals: arr(r.goals) ? r.goals.filter(obj) : [],
+    };
+  }
+  s.word = str(s.word);
+  s.statement = str(s.statement);
+  s.vision = obj(s.vision) ? s.vision : {};
+  s.checkins = obj(s.checkins) ? s.checkins : {};
+
+  // Areas: exactly 5, keep saved names.
+  const saved = arr(s.areas) ? s.areas.filter(obj) : [];
+  s.areas = d.areas.map((a, i) => {
+    const m = saved.find((x) => x.id === a.id) || saved[i];
+    return m ? { id: str(m.id, a.id), name: str(m.name, a.name), c: num(m.c, a.c) } : a;
+  });
+  const areaIds = s.areas.map((a) => a.id);
+  const fixArea = (id) => (areaIds.includes(id) ? id : areaIds[0]);
+
+  s.habits = arr(s.habits)
+    ? s.habits.filter(obj).map((h) => ({ id: str(h.id, nid('h')), name: str(h.name), area: fixArea(h.area) }))
+    : d.habits;
+
+  s.goals = arr(s.goals)
+    ? s.goals.filter(obj).map((g) => ({
+        id: str(g.id, nid('g')),
+        title: str(g.title),
+        area: fixArea(g.area),
+        cur: num(g.cur, 0),
+        target: num(g.target, 1),
+        unit: str(g.unit),
+        due: isValidIso(g.due) ? g.due : `${s.year}-12-31`,
+        ms: arr(g.ms) ? g.ms.filter(obj).map((m) => ({ id: str(m.id, nid('m')), t: str(m.t), d: !!m.d })) : [],
+      }))
+    : d.goals;
+
+  // Trackers: keep saved goals, add any tracker that's missing, refresh fixed fields.
+  const savedT = arr(s.trackers) ? s.trackers.filter(obj) : [];
+  s.trackers = DEFAULT_TRACKERS.map((t) => {
+    const m = savedT.find((x) => x.id === t.id);
+    return { ...t, goal: m && num(m.goal, 0) > 0 ? m.goal : t.goal };
+  });
+
+  s.people = arr(s.people)
+    ? s.people.filter(obj).map((p) => ({
+        id: str(p.id, nid('p')),
+        name: str(p.name),
+        every: [3, 7, 14, 30].includes(p.every) ? p.every : 7,
+        last: isValidIso(p.last) ? p.last : null,
+      }))
+    : [];
+
+  s.calm = arr(s.calm) ? s.calm.filter(obj).map((c) => ({ id: str(c.id, nid('c')), t: str(c.t) })) : d.calm;
+
+  return s;
+}
+
+export function blank(date) {
+  return {
+    date,
+    h: {},
+    top: [{ t: '', d: false }, { t: '', d: false }, { t: '', d: false }],
+    en: null,
+    ar: {},
+    gr: '',
+    jr: '',
+    tr: {},
+    calm: {},
+  };
+}
+
+// Normalises a stored day log. Extend this whenever the shape of DayLog changes.
+export function norm(day, date) {
+  const b = blank(date);
+  if (!obj(day)) return b;
+  const top = arr(day.top) ? day.top : [];
+  return {
+    date,
+    h: obj(day.h) ? day.h : {},
+    top: [0, 1, 2].map((i) => (obj(top[i]) ? { t: str(top[i].t), d: !!top[i].d } : { t: '', d: false })),
+    en: typeof day.en === 'number' ? day.en : null,
+    ar: obj(day.ar) ? day.ar : {},
+    gr: str(day.gr),
+    jr: str(day.jr),
+    tr: obj(day.tr) ? day.tr : {},
+    calm: obj(day.calm) ? day.calm : {},
+  };
+}
+
+export function getDay(days, date) {
+  return norm(days && days[date], date);
+}
+
+// ---------- Stats ----------
+
+export function weekStats(set, days, mon) {
+  const t = today();
+  const dates = weekDates(mon);
+  const per = dates.map((d) => {
+    const log = getDay(days, d);
+    return set.habits.filter((h) => log.h[h.id]).length;
+  });
+  const elapsed = dates.filter((d) => d <= t).length;
+  const total = set.habits.length * elapsed;
+  const done = per.reduce((a, b, i) => (dates[i] <= t ? a + b : a), 0);
+  let best = -1;
+  per.forEach((v, i) => {
+    if (v > 0 && (best === -1 || v > per[best])) best = i;
+  });
+  return { done, total, per, best };
+}
+
+export function rate(ws) {
+  return ws.total ? ws.done / ws.total : 0;
+}
+
+export function mood(p) {
+  if (p >= 0.8) return 'Beautiful momentum';
+  if (p >= 0.55) return 'Steady rhythm';
+  if (p > 0) return 'Finding your feet';
+  return 'A fresh start';
+}
+
+export function streak(days, habitId) {
+  let d = today();
+  if (!getDay(days, d).h[habitId]) d = addDays(d, -1);
+  let n = 0;
+  while (getDay(days, d).h[habitId]) {
+    n += 1;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+
+export function pct(goal) {
+  if (!goal || !(goal.target > 0)) return 0;
+  return clamp(goal.cur / goal.target, 0, 1);
+}
+
+function active(log) {
+  return (
+    Object.values(log.h).some(Boolean) ||
+    Object.values(log.tr).some((v) => v > 0) ||
+    Object.values(log.calm).some(Boolean) ||
+    log.top.some((x) => x.d) ||
+    log.en != null ||
+    Object.keys(log.ar).length > 0 ||
+    log.gr.trim() !== '' ||
+    log.jr.trim() !== ''
+  );
+}
+
+// Days in a row with anything logged, counting back from today (or yesterday).
+export function activityStreak(days) {
+  let d = today();
+  if (!active(getDay(days, d))) d = addDays(d, -1);
+  let n = 0;
+  while (n < 3660 && active(getDay(days, d))) {
+    n += 1;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+
+export function tracker(set, id) {
+  return set.trackers.find((t) => t.id === id);
+}
+
+export const MOODS = ['Rough', 'Meh', 'Okay', 'Good', 'Great'];
+
+// Medals are worked out from the data, never stored.
+export function weekMedals(set, days, mon) {
+  const dates = weekDates(mon);
+  const logs = dates.map((d) => getDay(days, d));
+  const metDays = (id) => {
+    const t = tracker(set, id);
+    return t ? logs.filter((l) => (l.tr[id] || 0) >= t.goal).length : 0;
+  };
+  const ws = weekStats(set, days, mon);
+  const habitTotal = set.habits.length * 7;
+  const habitRate = habitTotal ? ws.per.reduce((a, b) => a + b, 0) / habitTotal : 0;
+  const checked = !!set.checkins[mon];
+
+  const medals = [
+    { id: 'water', name: 'Hydrated', icon: '💧', value: metDays('water'), need: 3, how: 'water goal on 3 days' },
+    { id: 'reading', name: 'Bookworm', icon: '📖', value: metDays('reading'), need: 3, how: 'reading goal on 3 days' },
+    { id: 'steps', name: 'Mover', icon: '👟', value: metDays('steps'), need: 3, how: 'steps goal on 3 days' },
+    { id: 'habits', name: 'Habit hero', icon: '⭐', value: Math.round(habitRate * 100), need: 80, how: '80% of habit check-ins' },
+    { id: 'reflect', name: 'Reflective', icon: '🕯️', value: checked ? 1 : 0, need: 1, how: 'weekly check-in done' },
+  ];
+  medals.forEach((m) => {
+    m.earned = m.value >= m.need;
+    m.progress =
+      m.id === 'habits' ? `${m.value}% of 80%` : m.id === 'reflect' ? 'not yet' : `${Math.min(m.value, m.need)} of ${m.need} days`;
+  });
+  const left = medals.filter((m) => !m.earned);
+  // Next up: the one closest to done.
+  left.sort((a, b) => b.value / b.need - a.value / a.need);
+  return { medals, earned: medals.filter((m) => m.earned).length, next: left[0] || null };
+}
+
+export function checkinInsights(set, days) {
+  const keys = Object.keys(set.checkins)
+    .filter((k) => set.checkins[k] && set.checkins[k].mood)
+    .sort();
+  if (keys.length < 2) return { count: keys.length, lines: [] };
+  const lines = [];
+  const last = keys[keys.length - 1];
+  const prev = keys[keys.length - 2];
+  const a = set.checkins[prev].mood;
+  const b = set.checkins[last].mood;
+  if (b > a) lines.push(`Your mood went up from ${MOODS[a - 1]} to ${MOODS[b - 1]} since the week before.`);
+  else if (b < a) lines.push(`Your mood dipped from ${MOODS[a - 1]} to ${MOODS[b - 1]}. Be gentle with yourself this week.`);
+  else lines.push(`Your mood held steady at ${MOODS[b - 1]}.`);
+
+  const ra = Math.round(rate(weekStats(set, days, prev)) * 100);
+  const rb = Math.round(rate(weekStats(set, days, last)) * 100);
+  const diff = rb - ra;
+  lines.push(
+    diff === 0
+      ? `Habits stayed at ${rb}%.`
+      : `Habits went from ${ra}% to ${rb}% (${diff > 0 ? '+' : '−'}${Math.abs(diff)} points).`
+  );
+
+  const avg = keys.reduce((s, k) => s + set.checkins[k].mood, 0) / keys.length;
+  lines.push(`Your average mood over ${keys.length} check-ins is ${MOODS[Math.round(avg) - 1]} (${avg.toFixed(1)} of 5).`);
+
+  let best = keys[0];
+  keys.forEach((k) => {
+    if (set.checkins[k].mood >= set.checkins[best].mood) best = k;
+  });
+  const good = (set.checkins[best].good || '').trim();
+  if (good) lines.push(`In your best week (${fmtShort(best)}) what went well was: “${good}”`);
+  return { count: keys.length, lines };
+}
+
+export function daysSince(s, ref = today()) {
+  if (!s) return null;
+  return diffDays(s, ref);
+}
+
+export function isDue(person, ref = today()) {
+  const n = daysSince(person.last, ref);
+  return n == null || n >= person.every;
+}
+
+// How overdue (bigger = more overdue). Never contacted counts as most overdue.
+export function overdue(person, ref = today()) {
+  const n = daysSince(person.last, ref);
+  return n == null ? 1e6 : n - person.every;
+}
+
+export function daysInYear(year) {
+  return diffDays(`${year}-01-01`, `${year + 1}-01-01`);
+}
+
+export function yearInfo(year, t = today()) {
+  const start = `${year}-01-01`;
+  const len = daysInYear(year);
+  if (t < start) return { before: true, until: diffDays(t, start), dayN: 0, len, behind: 0 };
+  const dayN = Math.min(len, diffDays(start, t) + 1);
+  return { before: false, until: 0, dayN, len, behind: t > `${year}-12-31` ? 1 : dayN / len };
+}
+
+// The weeks touching a year: from the Monday of the week with Jan 1 to the week with Dec 31.
+export function yearWeeks(year) {
+  const first = monday(`${year}-01-01`);
+  const last = monday(`${year}-12-31`);
+  const out = [];
+  for (let m = first; m <= last; m = addDays(m, 7)) out.push(m);
+  return out;
+}
+
+// ---------- Year in review ----------
+
+// Everything logged in one calendar year, added up. Only dates up to today count.
+export function yearStats(set, days, year, t = today()) {
+  const out = {
+    active: 0, ticks: 0, top3: 0, journal: 0, gratitude: 0, bestStreak: 0,
+    water: 0, reading: 0, steps: 0, energySum: 0, energyN: 0,
+    months: MONTHS.map(() => ({ active: 0, ticks: 0, energySum: 0, energyN: 0 })),
+    habits: {}, checkins: 0, moods: [0, 0, 0, 0, 0],
+  };
+  const end = t < `${year}-12-31` ? t : `${year}-12-31`;
+  let run = 0;
+  for (let d = `${year}-01-01`; d <= end; d = addDays(d, 1)) {
+    const raw = days[d];
+    const log = getDay(days, d);
+    const on = !!raw && active(log);
+    run = on ? run + 1 : 0;
+    out.bestStreak = Math.max(out.bestStreak, run);
+    if (!raw) continue;
+    const m = out.months[Number(d.slice(5, 7)) - 1];
+    if (on) { out.active += 1; m.active += 1; }
+    for (const [id, v] of Object.entries(log.h)) if (v) { out.ticks += 1; m.ticks += 1; out.habits[id] = (out.habits[id] || 0) + 1; }
+    out.top3 += log.top.filter((x) => x.d).length;
+    if (log.jr.trim()) out.journal += 1;
+    if (log.gr.trim()) out.gratitude += 1;
+    if (log.en != null) { out.energySum += log.en; out.energyN += 1; m.energySum += log.en; m.energyN += 1; }
+    out.water += (log.tr.water || 0) * ((tracker(set, 'water') || {}).litresPer || 0);
+    out.reading += log.tr.reading || 0;
+    out.steps += log.tr.steps || 0;
+  }
+  for (const [mon, c] of Object.entries(set.checkins || {})) {
+    if (mon.slice(0, 4) === String(year) && c && c.mood) { out.checkins += 1; out.moods[c.mood - 1] += 1; }
+  }
+  out.water = Math.round(out.water);
+  out.energy = out.energyN ? out.energySum / out.energyN : null;
+  const best = out.months.reduce((b, m, i) => (m.active > (b < 0 ? 0 : out.months[b].active) ? i : b), -1);
+  out.bestMonth = best >= 0 ? MONTHS[best] : null;
+  out.goalsDone = set.goals.filter((g) => g.target > 0 && g.cur >= g.target).length;
+  out.goals = set.goals.length;
+  out.milestones = set.goals.reduce((n, g) => n + g.ms.filter((m) => m.d).length, 0);
+  return out;
+}
+
+export const REVIEW_QUESTIONS = [
+  { id: 'proud', q: 'What are you proudest of this year?' },
+  { id: 'moments', q: 'Which moments do you want to remember?' },
+  { id: 'hard', q: 'What was hard, and how did you get through it?' },
+  { id: 'learned', q: 'What did you learn about yourself?' },
+  { id: 'leave', q: 'What will you leave behind?' },
+  { id: 'carry', q: 'What do you want to carry into next year?' },
+];
+
+// Show the December prompt: from 1 December of the plan year until the review is done.
+export function reviewDue(set, t = today()) {
+  if (t < `${set.year}-12-01`) return false;
+  const r = set.reviews[set.year];
+  if (r && r.done) return false;
+  return !(r && r.snooze && t < r.snooze);
+}

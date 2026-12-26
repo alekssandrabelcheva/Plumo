@@ -1,0 +1,299 @@
+import React, { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import { areaColor, F, mix, useTheme } from '../theme';
+import { useNav, useStore } from '../store';
+import { Bars, Card, DateNav, Dot, Input, LinkBtn, Locked, MedalRow, Ring, Row, Screen, T } from '../components';
+import { useBilling } from '../billing';
+import { FREE } from '../config';
+import {
+  addDays, checkinInsights, DAY_LETTER, DAY_SHORT, fmtShort, fmtWeek, getDay, monday, MOODS, mood, nid, rate, streak,
+  thousands, today, weekDates, weekMedals, weekStats, yearWeeks,
+} from '../utils';
+
+function YearGrid() {
+  const th = useTheme();
+  const { set, days } = useStore();
+  const { week, setWeek } = useNav();
+  const [w, setW] = useState(0);
+  const thisMon = monday();
+  const gap = 3;
+  const cols = Math.max(7, Math.floor((w + gap) / (18 + gap)));
+  const size = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
+  return (
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
+      {size > 0 &&
+        yearWeeks(set.year).map((m, i) => {
+          const future = m > thisMon;
+          const r = future ? 0 : rate(weekStats(set, days, m));
+          return (
+            <Pressable
+              key={m}
+              accessibilityLabel={`Week ${i + 1}, ${fmtShort(m)}`}
+              onPress={() => setWeek(m)}
+              style={{
+                width: size,
+                height: size,
+                borderRadius: 3,
+                backgroundColor: mix(th.cell, th.rose, 0.15 + 0.85 * r),
+                opacity: future ? 0.45 : 1,
+                borderWidth: m === week ? 1.5 : 0,
+                borderColor: th.ink,
+              }}
+            />
+          );
+        })}
+    </View>
+  );
+}
+
+function HabitWeek({ dates }) {
+  const th = useTheme();
+  const { set, days, updateDay } = useStore();
+  const t = today();
+  if (!set.habits.length) return <T v="empty">No habits yet.</T>;
+  return set.habits.map((h) => {
+    const a = set.areas.find((x) => x.id === h.area) || set.areas[0];
+    const col = areaColor(a.c, th);
+    const n = dates.filter((d) => getDay(days, d).h[h.id]).length;
+    return (
+      <View key={h.id} style={{ gap: 4 }}>
+        <Row>
+          <T style={{ flex: 1 }} numberOfLines={1}>{h.name}</T>
+          <T v="small">{n}/7 · {streak(days, h.id)} day streak</T>
+        </Row>
+        <Row style={{ justifyContent: 'space-between' }} gap={0}>
+          {dates.map((d, i) => {
+            const on = !!getDay(days, d).h[h.id];
+            const future = d > t;
+            return (
+              <Pressable
+                key={d}
+                disabled={future}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on, disabled: future }}
+                accessibilityLabel={`${h.name}, ${d}`}
+                onPress={() =>
+                  updateDay(d, (x) => {
+                    if (x.h[h.id]) delete x.h[h.id];
+                    else x.h[h.id] = true;
+                  })
+                }
+                style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center', opacity: future ? 0.3 : 1 }}
+              >
+                <View
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
+                    backgroundColor: on ? col : 'transparent',
+                    borderWidth: on ? 0 : 1,
+                    borderColor: d === t ? th.ink : th.line,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {!on ? <Text style={{ fontFamily: F.sans, fontSize: 10, color: th.mute }}>{DAY_LETTER[i]}</Text> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </Row>
+      </View>
+    );
+  });
+}
+
+function AreaChart({ set, logs }) {
+  const th = useTheme();
+  const [w, setW] = useState(0);
+  const h = 150;
+  const padL = 16;
+  const padR = 8;
+  const padT = 8;
+  const padB = 22;
+  const x = (i) => padL + ((w - padL - padR) * i) / 6;
+  const y = (v) => padT + ((h - padT - padB) * (5 - v)) / 4;
+  if (!logs.some((l) => Object.keys(l.ar).length)) return <T v="empty">Rate your life areas on Today to see them here.</T>;
+  return (
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ gap: 10 }}>
+      {w > 0 ? (
+        <Svg width={w} height={h}>
+          {[1, 3, 5].map((v) => (
+            <React.Fragment key={v}>
+              <Line x1={padL} x2={w - padR} y1={y(v)} y2={y(v)} stroke={th.line} strokeWidth={0.5} />
+              <SvgText x={0} y={y(v) + 4} fontSize={11} fill={th.mute}>{v}</SvgText>
+            </React.Fragment>
+          ))}
+          {DAY_SHORT.map((d, i) => (
+            <SvgText key={d} x={x(i)} y={h - 4} fontSize={11} fill={th.mute} textAnchor="middle">{d[0]}</SvgText>
+          ))}
+          {set.areas.map((a) => {
+            const col = areaColor(a.c, th);
+            const pts = logs.map((l, i) => (l.ar[a.id] ? [x(i), y(l.ar[a.id])] : null));
+            const segs = [];
+            let cur = [];
+            pts.forEach((p) => {
+              if (p) cur.push(p);
+              else {
+                if (cur.length > 1) segs.push(cur);
+                cur = [];
+              }
+            });
+            if (cur.length > 1) segs.push(cur);
+            return (
+              <React.Fragment key={a.id}>
+                {segs.map((s, j) => (
+                  <Polyline key={j} points={s.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth={1.5} strokeLinejoin="round" />
+                ))}
+                {pts.map((p, i) => (p ? <Circle key={i} cx={p[0]} cy={p[1]} r={2.5} fill={col} /> : null))}
+              </React.Fragment>
+            );
+          })}
+        </Svg>
+      ) : (
+        <View style={{ height: h }} />
+      )}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6 }}>
+        {set.areas.map((a) => (
+          <Row key={a.id} gap={6}>
+            <Dot color={areaColor(a.c, th)} size={6} />
+            <T v="small">{a.name}</T>
+          </Row>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Checkin({ mon }) {
+  const th = useTheme();
+  const { set, days, updateSet } = useStore();
+  const { open, setCoach } = useNav();
+  const locked = mon > monday();
+  const c = set.checkins[mon] || { mood: 0, good: '', hard: '', next: '' };
+  const edit = (k, v) =>
+    updateSet((s) => {
+      const cur = s.checkins[mon] || { mood: 0, good: '', hard: '', next: '' };
+      cur[k] = v;
+      s.checkins[mon] = cur;
+    });
+  const ins = checkinInsights(set, days);
+  const { premium } = useBilling();
+  return (
+    <Card>
+      <T v="h3">How was your week?</T>
+      {locked ? (
+        <T v="empty">This week hasn't happened yet.</T>
+      ) : (
+        <>
+          <Row gap={0} style={{ justifyContent: 'space-between' }}>
+            {MOODS.map((m, i) => {
+              const on = c.mood === i + 1;
+              return (
+                <Pressable key={m} onPress={() => edit('mood', on ? 0 : i + 1)} style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1.5, borderBottomColor: on ? th.rose : 'transparent' }}>
+                  <Text numberOfLines={1} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? th.ink : th.mute }}>{m}</Text>
+                </Pressable>
+              );
+            })}
+          </Row>
+          <Input placeholder="What went well?" value={c.good} onChangeText={(v) => edit('good', v)} />
+          <Input placeholder="What was hard?" value={c.hard} onChangeText={(v) => edit('hard', v)} />
+          <Input placeholder="One focus for next week" value={c.next} onChangeText={(v) => edit('next', v)} />
+        </>
+      )}
+      {!premium ? (
+        <Locked text="Premium turns your check-ins into insights: mood trends, habit changes and what your best weeks had in common." reason="Let your weeks talk: insights from every check-in." />
+      ) : (
+      <View style={{ gap: 6, paddingTop: 4 }}>
+        {ins.lines.length ? (
+          ins.lines.map((l, i) => <T key={i} v="label" c={th.ink}>{l}</T>)
+        ) : (
+          <T v="small">Your weeks start to talk after 2 check-ins ({Math.min(ins.count, 2)} of 2).</T>
+        )}
+        <LinkBtn title="Talk it through with the Week coach →" onPress={() => { setCoach('week'); open('Coaches'); }} />
+      </View>
+      )}
+    </Card>
+  );
+}
+
+export default function Week() {
+  const { set, days } = useStore();
+  const { premium } = useBilling();
+  const { week, setWeek, open } = useNav();
+  const thisMon = monday();
+  const dates = weekDates(week);
+  const logs = dates.map((d) => getDay(days, d));
+  const ws = weekStats(set, days, week);
+  const ens = logs.map((l) => l.en).filter((v) => v != null);
+  const avg = ens.length ? ens.reduce((a, b) => a + b, 0) / ens.length : 0;
+
+  return (
+    <Screen>
+      <DateNav
+        label={fmtWeek(week)}
+        onPrev={() => setWeek(addDays(week, -7))}
+        onNext={() => setWeek(addDays(week, 7))}
+        backLabel="This week"
+        onBack={week === thisMon ? null : () => setWeek(thisMon)}
+      />
+
+      <Card>
+        <Row gap={18}>
+          <Ring value={rate(ws)} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="h3">{mood(rate(ws))}</T>
+            <T v="small">
+              {ws.done} of {ws.total} check-ins{ws.best >= 0 ? ` · best day ${DAY_SHORT[ws.best]}` : ''}
+            </T>
+          </View>
+        </Row>
+      </Card>
+
+      <Card>
+        <T v="h3">Habits</T>
+        <HabitWeek dates={dates} />
+        <LinkBtn title="Add or edit habits →" onPress={() => open('Edit')} />
+      </Card>
+
+      {premium ? (
+        <>
+          <Card>
+            <T v="h3">Medals</T>
+            <MedalRow result={weekMedals(set, days, week)} />
+          </Card>
+
+          <Card>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T v="h3">Energy</T>
+              <T v="small">{ens.length ? `Average ${Math.round(avg * 10)}%` : ''}</T>
+            </Row>
+            <Bars values={logs.map((l) => (l.en || 0) / 10)} labels={DAY_SHORT.map((d) => d[0])} highlight={dates.indexOf(today())} height={60} />
+          </Card>
+
+          <Card>
+            <T v="h3">Life areas</T>
+            <AreaChart set={set} logs={logs} />
+          </Card>
+        </>
+      ) : (
+        <Card>
+          <T v="h3">Week analysis</T>
+          <Locked
+            text="Medals, your energy across the week, and how each life area felt, day by day."
+            reason="See how your weeks are really going."
+          />
+        </Card>
+      )}
+
+      <Checkin mon={week} />
+
+      <Card>
+        <T v="h3">{set.year} in weeks</T>
+        {premium ? <YearGrid /> : <Locked text="All 53 weeks of your year at a glance." reason="See your whole year, week by week." />}
+      </Card>
+
+    </Screen>
+  );
+}

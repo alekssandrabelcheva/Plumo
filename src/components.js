@@ -1,0 +1,481 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { areaColor, F, mix, useTheme } from './theme';
+import { useNav } from './store';
+
+// ---------- Layout ----------
+
+export function Screen({ children, scrollRef }) {
+  const th = useTheme();
+  return (
+    <ScrollView
+      ref={scrollRef}
+      style={{ flex: 1, backgroundColor: th.bg }}
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 64 }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'android' ? 'on-drag' : 'none'}
+      automaticallyAdjustKeyboardInsets
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+export function Card({ children, onPress, style }) {
+  const th = useTheme();
+  const base = [styles.card, { borderTopColor: th.line }, style];
+  if (!onPress) return <View style={base}>{children}</View>;
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>
+      {children}
+    </Pressable>
+  );
+}
+
+export function Row({ children, style, gap = 10 }) {
+  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>;
+}
+
+// ---------- Text ----------
+
+const VARIANTS = {
+  hero: { fontFamily: F.serif, fontSize: 36, lineHeight: 40 },
+  h2: { fontFamily: F.serif, fontSize: 34, lineHeight: 38 },
+  h3: { fontFamily: F.serif, fontSize: 21, lineHeight: 26 },
+  big: { fontFamily: F.serif, fontSize: 28, lineHeight: 32 },
+  body: { fontFamily: F.sans, fontSize: 16, lineHeight: 22 },
+  med: { fontFamily: F.sansMed, fontSize: 16, lineHeight: 22 },
+  label: { fontFamily: F.sansMed, fontSize: 14, lineHeight: 19 },
+  small: { fontFamily: F.sans, fontSize: 12, lineHeight: 16 },
+  empty: { fontFamily: F.serifItalic, fontSize: 18, lineHeight: 23 },
+};
+
+export function T({ v = 'body', c, mute, style, children, ...rest }) {
+  const th = useTheme();
+  const color = c || (mute || v === 'label' || v === 'small' || v === 'empty' ? th.mute : th.ink);
+  return (
+    <Text style={[VARIANTS[v], { color }, style]} {...rest}>
+      {children}
+    </Text>
+  );
+}
+
+// ---------- Inputs ----------
+
+export const Input = React.forwardRef(function Input({ style, multiline, big, ...rest }, ref) {
+  const th = useTheme();
+  return (
+    <TextInput
+      ref={ref}
+      placeholderTextColor={mix(th.mute, th.card, 0.25)}
+      multiline={multiline}
+      textAlignVertical={multiline ? 'top' : 'center'}
+      style={[
+        styles.input,
+        { color: th.ink, borderBottomColor: th.line },
+        multiline && { minHeight: 88, paddingTop: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: th.line, borderRadius: 10, paddingHorizontal: 12 },
+        big && { fontFamily: F.serif, fontSize: 34, minHeight: 60 },
+        style,
+      ]}
+      {...rest}
+    />
+  );
+});
+
+// Keeps whatever is typed (empty, "1.", "1,5") and saves a number on blur.
+export function NumberField({ value, onChange, style, min = 0, ...rest }) {
+  const [text, setText] = useState(String(value ?? ''));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(String(value ?? ''));
+  }, [value]);
+  const save = () => {
+    focused.current = false;
+    const n = parseFloat(String(text).replace(',', '.'));
+    if (isFinite(n)) {
+      const v = Math.max(min, n);
+      onChange(v);
+      setText(String(v));
+    } else setText(String(value ?? ''));
+  };
+  return (
+    <Input
+      value={text}
+      onChangeText={setText}
+      onFocus={() => (focused.current = true)}
+      onBlur={save}
+      onSubmitEditing={save}
+      keyboardType="decimal-pad"
+      returnKeyType="done"
+      selectTextOnFocus={Platform.OS !== 'web'}
+      style={[{ minWidth: 64, textAlign: 'center' }, style]}
+      {...rest}
+    />
+  );
+}
+
+// ---------- Buttons ----------
+
+export function Btn({ title, onPress, kind = 'primary', small, style, disabled, textStyle }) {
+  const th = useTheme();
+  const bg = 'transparent';
+  const fg = kind === 'primary' ? th.deep : kind === 'danger' ? th.danger : kind === 'soft' ? th.mute : th.ink;
+  const bc = kind === 'primary' ? th.rose : kind === 'soft' ? 'transparent' : th.line;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.btn,
+        { backgroundColor: bg, borderColor: bc },
+        small && { paddingHorizontal: 14 },
+        (pressed || disabled) && { opacity: disabled ? 0.45 : 0.75 },
+        style,
+      ]}
+    >
+      <Text style={[{ fontFamily: F.sansMed, fontSize: 14, color: fg }, textStyle]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function LinkBtn({ title, onPress, color, style }) {
+  const th = useTheme();
+  return (
+    <Pressable onPress={onPress} hitSlop={8} style={[{ minHeight: 44, justifyContent: 'center' }, style]}>
+      <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: color || th.deep }}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function Chip({ label, active, onPress, color }) {
+  const th = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={4}
+      style={[
+        styles.chip,
+        { borderColor: active ? th.ink : th.line, backgroundColor: 'transparent' },
+      ]}
+    >
+      {color ? <Dot color={color} /> : null}
+      <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: active ? th.ink : th.mute }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Tick({ on, onPress, size = 24, color }) {
+  const th = useTheme();
+  const col = color || th.rose;
+  const box = (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: 1.5,
+        borderColor: on ? col : mix(th.mute, th.card, 0.35),
+        backgroundColor: on ? col : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {on ? (
+        <Svg width={size * 0.55} height={size * 0.55} viewBox="0 0 24 24">
+          <Path d="M5 12.5l4.5 4.5L19 7.5" stroke={th.onRose} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
+      ) : null}
+    </View>
+  );
+  if (!onPress) return box;
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: !!on }}
+      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+      {box}
+    </Pressable>
+  );
+}
+
+export function Dot({ color, size = 10 }) {
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
+}
+
+export function AreaDot({ set, areaId, size }) {
+  const th = useTheme();
+  const a = set.areas.find((x) => x.id === areaId) || set.areas[0];
+  return <Dot color={areaColor(a.c, th)} size={size} />;
+}
+
+// ---------- Charts ----------
+
+export function ProgressBar({ value, color, height = 4, style }) {
+  const th = useTheme();
+  const p = Math.max(0, Math.min(1, value || 0));
+  return (
+    <View style={[{ height, borderRadius: height / 2, backgroundColor: th.cell, overflow: 'hidden' }, style]}>
+      <View style={{ width: `${p * 100}%`, height: '100%', borderRadius: height / 2, backgroundColor: color || th.rose }} />
+    </View>
+  );
+}
+
+// Text sits over the SVG (custom fonts don't render reliably inside SvgText).
+export function Ring({ value, size = 84, stroke = 4, label, sub, color }) {
+  const th = useTheme();
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, value || 0));
+  return (
+    <View style={{ width: size, height: size }}>
+      <Svg width={size} height={size}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={th.cell} strokeWidth={stroke} fill="none" />
+        {p > 0 ? (
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            stroke={color || th.rose}
+            strokeWidth={stroke}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={`${circ} ${circ}`}
+            strokeDashoffset={circ * (1 - p)}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          />
+        ) : null}
+      </Svg>
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="none">
+        <Text style={{ fontFamily: F.serif, fontSize: size > 70 ? 26 : 15, color: th.ink }}>
+          {label ?? `${Math.round(p * 100)}%`}
+        </Text>
+        {sub ? <Text style={{ fontFamily: F.sans, fontSize: 11, color: th.mute }}>{sub}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+// values: 0..1. Heights are computed in pixels so they always scale.
+export function Bars({ values, labels, highlight = -1, height = 90, colors, valueLabels }) {
+  const th = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+      {values.map((v, i) => {
+        const h = Math.max(3, Math.round(Math.max(0, Math.min(1, v || 0)) * height));
+        const col = colors ? colors[i] : i === highlight ? th.rose : mix(th.rose, th.card, 0.5);
+        return (
+          <View key={i} style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
+            {valueLabels ? (
+              <Text numberOfLines={1} style={{ fontFamily: F.sans, fontSize: 12, color: th.mute, marginBottom: 4 }}>
+                {valueLabels[i]}
+              </Text>
+            ) : null}
+            <View style={{ height, width: '100%', justifyContent: 'flex-end' }}>
+              <View
+                style={{
+                  height: v ? h : 2,
+                  backgroundColor: v ? col : th.cell,
+                  borderRadius: 3,
+                  width: '100%',
+                  maxWidth: 12,
+                  alignSelf: 'center',
+                }}
+              />
+            </View>
+            {labels ? (
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: i === highlight ? F.sansBold : F.sans,
+                  fontSize: 12,
+                  color: i === highlight ? th.ink : th.mute,
+                  marginTop: 6,
+                }}
+              >
+                {labels[i]}
+              </Text>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export function MedalRow({ result }) {
+  const th = useTheme();
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        {result.medals.map((m) => (
+          <View key={m.id} style={{ alignItems: 'center', flex: 1, gap: 6 }}>
+            <View
+              style={{
+                width: 14,
+                height: 14,
+                borderRadius: 7,
+                borderWidth: 1.5,
+                borderColor: m.earned ? th.rose : mix(th.mute, th.card, 0.45),
+                backgroundColor: m.earned ? th.rose : 'transparent',
+              }}
+            />
+            <Text numberOfLines={2} style={{ fontFamily: F.sans, fontSize: 11, color: m.earned ? th.ink : th.mute, textAlign: 'center' }}>
+              {m.name}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <T v="small">
+        {result.next
+          ? `Next: ${result.next.name}, ${result.next.how} (${result.next.progress})`
+          : 'Every medal earned this week.'}
+      </T>
+    </View>
+  );
+}
+
+// ---------- Navigation & small controls ----------
+
+export function DateNav({ label, onPrev, onNext, backLabel, onBack }) {
+  const th = useTheme();
+  const arrow = (txt, fn, a11y) => (
+    <Pressable onPress={fn} accessibilityLabel={a11y} hitSlop={6}
+      style={({ pressed }) => [styles.arrow, pressed && { opacity: 0.5 }]}>
+      <Text style={{ fontSize: 26, color: th.mute, marginTop: -3 }}>{txt}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ gap: 2 }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        {arrow('‹', onPrev, 'Previous')}
+        <T v="med" style={{ flex: 1, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>
+          {label}
+        </T>
+        {arrow('›', onNext, 'Next')}
+      </Row>
+      {onBack ? <LinkBtn title={backLabel} onPress={onBack} style={{ alignSelf: 'center', minHeight: 36 }} /> : null}
+    </View>
+  );
+}
+
+// Two-tap remove. Resets after 3 s. Never uses Alert.
+// Removes on the first tap. Callers pass the change to useStore().remove so it can be undone.
+export function RemoveBtn({ onPress, label = 'Remove', compact, name }) {
+  const th = useTheme();
+  return (
+    <Pressable
+      hitSlop={8}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={name ? `Remove ${name}` : 'Remove'}
+      style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: compact ? 'center' : 'flex-start' }}
+    >
+      <Text style={{ fontFamily: F.sansMed, fontSize: compact ? 20 : 14, color: th.mute }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Two taps, for things that can't be undone (deleting the account).
+export function ConfirmLink({ onConfirm, label = 'Remove', compact }) {
+  const th = useTheme();
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return undefined;
+    const t = setTimeout(() => setArmed(false), 3000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  return (
+    <Pressable
+      hitSlop={8}
+      onPress={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))}
+      style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: compact ? 'center' : 'flex-start' }}
+    >
+      <Text style={{ fontFamily: F.sansMed, fontSize: compact && !armed ? 20 : 14, color: armed ? th.danger : th.mute }}>
+        {armed ? 'Tap again to remove' : label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function AreaPicker({ set, value, onChange }) {
+  const th = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {set.areas.map((a) => (
+        <Chip key={a.id} label={a.name || 'Untitled'} active={value === a.id} color={areaColor(a.c, th)} onPress={() => onChange(a.id)} />
+      ))}
+    </View>
+  );
+}
+
+export function Fold({ title, children, initial = false }) {
+  const th = useTheme();
+  const [open, setOpen] = useState(initial);
+  return (
+    <View style={{ gap: 12 }}>
+      <Pressable onPress={() => setOpen(!open)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <T v="label">{title}</T>
+        <Text style={{ fontFamily: F.sans, fontSize: 18, color: th.mute }}>{open ? '−' : '+'}</Text>
+      </Pressable>
+      {open ? children : null}
+    </View>
+  );
+}
+
+// A quiet teaser for a Premium feature, with a way to unlock it.
+export function Locked({ text, reason }) {
+  const th = useTheme();
+  const { openPaywall } = useNav();
+  return (
+    <Pressable onPress={() => openPaywall(reason)} style={{ gap: 4, minHeight: 44, justifyContent: 'center' }} accessibilityRole="button">
+      <T v="small">{text}</T>
+      <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>Unlock with Premium →</Text>
+    </Pressable>
+  );
+}
+
+export function Divider() {
+  const th = useTheme();
+  return <View style={{ height: 1, backgroundColor: th.line }} />;
+}
+
+const styles = StyleSheet.create({
+  card: {
+    paddingVertical: 22,
+    gap: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  input: {
+    fontFamily: F.sans,
+    fontSize: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 0,
+    paddingVertical: 8,
+    minHeight: 44,
+  },
+  btn: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chip: {
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  arrow: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
