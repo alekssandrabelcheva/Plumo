@@ -1,6 +1,6 @@
 # Plumo: handoff notes for the next session
 
-Full handoff doc: https://claude.ai/artifact/JkXjFjNM4VYnt3tLEXwHa4
+Full handoff doc: https://claude.ai/artifact/JkXjFjNM4VYnt3tLEXwHa4 (copy in docs/project-handoff.md)
 Code: https://github.com/alekssandrabelcheva/Plumo (branch main)
 
 ## Start
