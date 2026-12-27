@@ -8,3 +8,5 @@ web-build/
 
 # Local deliverables
 plumo.zip
+tests/utils-copy.mjs
+preview-web/
