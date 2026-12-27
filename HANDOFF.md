@@ -1,9 +1,10 @@
 # Plumo: handoff notes for the next session
 
 Full handoff doc: https://claude.ai/artifact/JkXjFjNM4VYnt3tLEXwHa4
+Code: https://github.com/alekssandrabelcheva/Plumo (branch main)
 
 ## Start
-1. Unzip, then `npm install` in this folder (cloud sessions: prefix Expo commands with `EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 CI=1`).
+1. Clone the repo (or start a session with it selected), then `npm install` in this folder (cloud sessions: prefix Expo commands with `EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 CI=1`).
 2. `npx expo start` and open in Expo Go. Build check: `npx expo export --platform web` (also android, ios).
 3. Setup for Supabase, RevenueCat, the stores and the coach server: see README.md.
 
