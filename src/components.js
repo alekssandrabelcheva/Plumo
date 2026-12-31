@@ -40,14 +40,15 @@ export function Row({ children, style, gap = 10 }) {
 // ---------- Text ----------
 
 const VARIANTS = {
-  hero: { fontFamily: F.serif, fontSize: 36, lineHeight: 40 },
-  h2: { fontFamily: F.serif, fontSize: 34, lineHeight: 38 },
-  h3: { fontFamily: F.serif, fontSize: 21, lineHeight: 26 },
-  big: { fontFamily: F.serif, fontSize: 28, lineHeight: 32 },
+  // Cormorant draws old-style numbers by default ("10K" reads "1oK"): ask for lining ones.
+  hero: { fontFamily: F.serif, fontSize: 36, lineHeight: 40, fontVariant: ['lining-nums'] },
+  h2: { fontFamily: F.serif, fontSize: 34, lineHeight: 38, fontVariant: ['lining-nums'] },
+  h3: { fontFamily: F.serif, fontSize: 21, lineHeight: 26, fontVariant: ['lining-nums'] },
+  big: { fontFamily: F.serif, fontSize: 28, lineHeight: 32, fontVariant: ['lining-nums'] },
   body: { fontFamily: F.sans, fontSize: 16, lineHeight: 22 },
   med: { fontFamily: F.sansMed, fontSize: 16, lineHeight: 22 },
   label: { fontFamily: F.sansMed, fontSize: 14, lineHeight: 19 },
-  small: { fontFamily: F.sans, fontSize: 12, lineHeight: 16 },
+  small: { fontFamily: F.sans, fontSize: 13, lineHeight: 18 },
   empty: { fontFamily: F.serifItalic, fontSize: 18, lineHeight: 23 },
 };
 
@@ -55,7 +56,7 @@ export function T({ v = 'body', c, mute, style, children, ...rest }) {
   const th = useTheme();
   const color = c || (mute || v === 'label' || v === 'small' || v === 'empty' ? th.mute : th.ink);
   return (
-    <Text style={[VARIANTS[v], { color }, style]} {...rest}>
+    <Text style={[VARIANTS[v], { color }, style]} accessibilityRole={v === 'hero' || v === 'h2' || v === 'h3' ? 'header' : undefined} {...rest}>
       {children}
     </Text>
   );
@@ -68,7 +69,7 @@ export const Input = React.forwardRef(function Input({ style, multiline, big, ..
   return (
     <TextInput
       ref={ref}
-      placeholderTextColor={mix(th.mute, th.card, 0.25)}
+      placeholderTextColor={th.mute}
       multiline={multiline}
       textAlignVertical={multiline ? 'top' : 'center'}
       style={[
@@ -117,16 +118,18 @@ export function NumberField({ value, onChange, style, min = 0, ...rest }) {
 
 // ---------- Buttons ----------
 
-export function Btn({ title, onPress, kind = 'primary', small, style, disabled, textStyle }) {
+export function Btn({ title, onPress, kind = 'primary', small, style, disabled, textStyle, label }) {
   const th = useTheme();
-  const bg = 'transparent';
-  const fg = kind === 'primary' ? th.deep : kind === 'danger' ? th.danger : kind === 'soft' ? th.mute : th.ink;
-  const bc = kind === 'primary' ? th.rose : kind === 'soft' ? 'transparent' : th.line;
+  const bg = kind === 'fill' ? th.fill : 'transparent';
+  const fg = kind === 'fill' ? th.onRose : kind === 'primary' ? th.deep : kind === 'danger' ? th.danger : kind === 'soft' ? th.mute : th.ink;
+  const bc = kind === 'fill' ? th.fill : kind === 'primary' ? th.rose : kind === 'soft' ? 'transparent' : th.line;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
         styles.btn,
         { backgroundColor: bg, borderColor: bc },
@@ -140,10 +143,10 @@ export function Btn({ title, onPress, kind = 'primary', small, style, disabled, 
   );
 }
 
-export function LinkBtn({ title, onPress, color, style }) {
+export function LinkBtn({ title, onPress, color, style, label }) {
   const th = useTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={8} style={[{ minHeight: 44, justifyContent: 'center' }, style]}>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={label} style={[{ minHeight: 44, minWidth: 44, justifyContent: 'center' }, style]}>
       <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: color || th.deep }}>
         {title}
       </Text>
@@ -157,6 +160,8 @@ export function Chip({ label, active, onPress, color }) {
     <Pressable
       onPress={onPress}
       hitSlop={4}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active }}
       style={[
         styles.chip,
         { borderColor: active ? th.ink : th.line, backgroundColor: 'transparent' },
@@ -168,7 +173,7 @@ export function Chip({ label, active, onPress, color }) {
   );
 }
 
-export function Tick({ on, onPress, size = 24, color }) {
+export function Tick({ on, onPress, size = 24, color, label }) {
   const th = useTheme();
   const col = color || th.rose;
   const box = (
@@ -193,7 +198,7 @@ export function Tick({ on, onPress, size = 24, color }) {
   );
   if (!onPress) return box;
   return (
-    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: !!on }}
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: !!on }} accessibilityLabel={label} aria-checked={!!on}
       style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
       {box}
     </Pressable>
@@ -338,22 +343,22 @@ export function MedalRow({ result }) {
 
 // ---------- Navigation & small controls ----------
 
-export function DateNav({ label, onPrev, onNext, backLabel, onBack }) {
+export function DateNav({ label, onPrev, onNext, backLabel, onBack, unit = 'day' }) {
   const th = useTheme();
   const arrow = (txt, fn, a11y) => (
-    <Pressable onPress={fn} accessibilityLabel={a11y} hitSlop={6}
+    <Pressable onPress={fn} disabled={!fn} accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ disabled: !fn }} hitSlop={6}
       style={({ pressed }) => [styles.arrow, pressed && { opacity: 0.5 }]}>
-      <Text style={{ fontSize: 26, color: th.mute, marginTop: -3 }}>{txt}</Text>
+      <Text style={{ fontSize: 26, color: fn ? th.mute : th.line, marginTop: -3 }}>{txt}</Text>
     </Pressable>
   );
   return (
     <View style={{ gap: 2 }}>
       <Row style={{ justifyContent: 'space-between' }}>
-        {arrow('‹', onPrev, 'Previous')}
+        {arrow('‹', onPrev, `Previous ${unit}`)}
         <T v="med" style={{ flex: 1, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>
           {label}
         </T>
-        {arrow('›', onNext, 'Next')}
+        {arrow('›', onNext, `Next ${unit}`)}
       </Row>
       {onBack ? <LinkBtn title={backLabel} onPress={onBack} style={{ alignSelf: 'center', minHeight: 36 }} /> : null}
     </View>
@@ -383,9 +388,10 @@ export function SwitchRow({ label, sub, value, onValueChange }) {
         accessible={false}
         importantForAccessibility="no-hide-descendants"
         tabIndex={-1}
-        trackColor={{ false: th.cell, true: th.rose }}
-        thumbColor={th.bg}
-        activeThumbColor={th.bg}
+        trackColor={{ false: th.track, true: th.fill }}
+        thumbColor={th.thumb}
+        activeThumbColor={th.thumb}
+        ios_backgroundColor={th.track}
       />
     </Pressable>
   );
@@ -423,7 +429,7 @@ export function ConfirmLink({ onConfirm, label = 'Remove', compact }) {
       style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: compact ? 'center' : 'flex-start' }}
     >
       <Text style={{ fontFamily: F.sansMed, fontSize: compact && !armed ? 20 : 14, color: armed ? th.danger : th.mute }}>
-        {armed ? 'Tap again to remove' : label}
+        {armed ? 'Tap again to confirm' : label}
       </Text>
     </Pressable>
   );
@@ -445,7 +451,7 @@ export function Fold({ title, children, initial = false }) {
   const [open, setOpen] = useState(initial);
   return (
     <View style={{ gap: 12 }}>
-      <Pressable onPress={() => setOpen(!open)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <T v="label">{title}</T>
         <Text style={{ fontFamily: F.sans, fontSize: 18, color: th.mute }}>{open ? '−' : '+'}</Text>
       </Pressable>

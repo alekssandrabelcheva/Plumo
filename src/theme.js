@@ -2,14 +2,17 @@ import { useColorScheme } from 'react-native';
 
 export const LIGHT = {
   dark: false,
-  bg: '#fbf8f5', card: '#fbf8f5', ink: '#2d2420', mute: '#8f8079', line: '#ebe3dc',
+  bg: '#fbf8f5', card: '#fbf8f5', ink: '#2d2420', mute: '#76685f', line: '#ebe3dc',
   rose: '#c4826f', deep: '#7c4434', cell: '#efe8e2', danger: '#b3412e', onRose: '#fffcf9',
+  // Filled buttons: dark enough for white text to pass contrast checks.
+  fill: '#7c4434', thumb: '#ffffff', track: '#d9cec6',
 };
 
 export const DARK = {
   dark: true,
   bg: '#1a1513', card: '#1a1513', ink: '#f2e9e3', mute: '#a8988f', line: '#2f2722',
   rose: '#d99b87', deep: '#efb9a6', cell: '#2a221e', danger: '#ef8a76', onRose: '#1a1513',
+  fill: '#d99b87', thumb: '#f2e9e3', track: '#4a3d36',
 };
 
 export const AREA_COLORS = ['#7c4434', '#c4826f', '#d8b48c', '#8d9a82', '#a9796b'];

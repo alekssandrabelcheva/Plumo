@@ -1,5 +1,5 @@
-import React from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -23,8 +23,9 @@ import Edit from './src/screens/Edit';
 import Welcome from './src/screens/Welcome';
 import Review from './src/screens/Review';
 import { addDays, reviewDue, today } from './src/utils';
-import { AuthProvider, useAuth } from './src/auth';
-import { BillingProvider } from './src/billing';
+import { AUTH_MODE, AuthProvider, useAuth } from './src/auth';
+import { BILLING_MODE, BillingProvider } from './src/billing';
+import { PREVIEW_ALLOWED } from './src/config';
 
 const SCREENS = { Today, Week, Goals, Journal, Coaches, Account, Premium: Paywall, Edit, Review };
 
@@ -81,8 +82,18 @@ function Header() {
 
 function Shell() {
   const th = useTheme();
-  const { tab, setTab, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen } = useNav();
+  const { tab, setTab, back, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen } = useNav();
   const { set } = useStore();
+  // Android back: close an open page, then go to Today, then leave the app.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!set.onboarded || welcomeAgain || welcomeNewYear) return false;
+      if (!TABS.includes(tab)) { back(); return true; }
+      if (tab !== 'Today') { setTab('Today'); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [tab, set.onboarded, welcomeAgain, welcomeNewYear, back, setTab]);
   if (!set.onboarded) return <Welcome />;
   if (welcomeAgain) return <Welcome again onClose={() => { setWelcomeAgain(false); setTab('Today'); }} />;
   if (welcomeNewYear) return <Welcome newYear onClose={() => { setWelcomeNewYear(false); setTab('Today'); }} />;
@@ -154,7 +165,7 @@ function ReviewPrompt() {
         <Pressable
           onPress={() => { setPromptSeen(true); open('Review'); }}
           accessibilityRole="button"
-          style={{ minHeight: 50, borderRadius: 25, backgroundColor: th.rose, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
+          style={{ minHeight: 50, borderRadius: 25, backgroundColor: th.fill, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
         >
           <Text style={{ fontFamily: F.sansBold, fontSize: 16, color: th.onRose }}>Start my year review</Text>
         </Pressable>
@@ -172,15 +183,58 @@ function ReviewPrompt() {
 }
 
 // An account is required: signed-out people see the sign-up screen.
+// One broken screen shouldn't blank the whole app: show a calm message and a way back.
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 14, backgroundColor: this.props.bg }}>
+        <Text style={{ fontFamily: F.serif, fontSize: 26, color: this.props.ink, textAlign: 'center' }}>Something went wrong on this page</Text>
+        <Text style={{ fontFamily: F.sans, fontSize: 15, color: this.props.mute, textAlign: 'center' }}>Your planner is safe. Go back to Today and carry on.</Text>
+        <Pressable accessibilityRole="button" onPress={() => { this.props.onReset(); this.setState({ failed: false }); }} style={{ minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: this.props.deep, justifyContent: 'center' }}>
+          <Text style={{ fontFamily: F.sansMed, color: this.props.onDeep, fontSize: 15 }}>Back to Today</Text>
+        </Pressable>
+      </View>
+    );
+  }
+}
+
+function SafeShell() {
+  const th = useTheme();
+  const { setTab } = useNav();
+  return (
+    <ErrorBoundary bg={th.bg} ink={th.ink} mute={th.mute} deep={th.deep} onDeep={th.onRose} onReset={() => setTab('Today')}>
+      <Shell />
+    </ErrorBoundary>
+  );
+}
+
 function Gate() {
   const th = useTheme();
   const { user, ready } = useAuth();
+  if (!PREVIEW_ALLOWED && (AUTH_MODE === 'preview' || BILLING_MODE === 'preview')) {
+    return (
+      <View style={{ flex: 1, backgroundColor: th.bg, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }}>
+        <Text style={{ fontFamily: F.serif, fontSize: 28, color: th.ink, textAlign: 'center' }}>Plumo isn’t set up yet</Text>
+        <Text style={{ fontFamily: F.sans, fontSize: 15, color: th.mute, textAlign: 'center' }}>
+          This build is missing its account or subscription keys. Please update the app.
+        </Text>
+      </View>
+    );
+  }
   if (!ready) return <View style={{ flex: 1, backgroundColor: th.bg }} />;
   if (!user) return <Auth />;
   return (
     <StoreProvider key={user.id} uid={user.id}>
       <NavProvider>
-        <Shell />
+        <SafeShell />
       </NavProvider>
     </StoreProvider>
   );

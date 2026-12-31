@@ -1,6 +1,14 @@
 // All the knobs for accounts, payments and the free plan live here.
 
+import { Platform } from 'react-native';
+
 const env = (k) => (process.env[k] || '').trim();
+
+// Preview mode (accounts on the device, free "Premium") is only for development and the
+// web preview. A phone build without keys shows a "not set up" screen instead of quietly
+// giving away Premium. EXPO_PUBLIC_ALLOW_PREVIEW=1 overrides this for test builds.
+export const PREVIEW_ALLOWED =
+  (typeof __DEV__ !== 'undefined' && __DEV__) || Platform.OS === 'web' || env('EXPO_PUBLIC_ALLOW_PREVIEW') === '1';
 
 // Supabase (accounts). Leave empty to run sign-up in on-device preview mode.
 export const SUPABASE_URL = env('EXPO_PUBLIC_SUPABASE_URL');

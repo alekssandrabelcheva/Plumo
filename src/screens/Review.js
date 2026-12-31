@@ -157,7 +157,7 @@ export default function Review() {
           <>
             <T v="h3">Ready for {nextYear}?</T>
             <T mute>Choose a new word, keep the habits that worked and carry over unfinished goals. Your {year} data stays.</T>
-            <Btn title={`Plan ${nextYear}`} onPress={() => setWelcomeNewYear(true)} style={{ alignSelf: 'flex-start', backgroundColor: th.rose, borderColor: th.rose }} textStyle={{ color: th.onRose, fontFamily: F.sansBold }} />
+            <Btn title={`Plan ${nextYear}`} onPress={() => setWelcomeNewYear(true)} style={{ alignSelf: 'flex-start', backgroundColor: th.fill, borderColor: th.fill }} textStyle={{ color: th.onRose, fontFamily: F.sansBold }} />
           </>
         ) : (
           <>

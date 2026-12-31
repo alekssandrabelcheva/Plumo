@@ -306,7 +306,7 @@ export default function Welcome({ again, newYear, onClose }) {
         {i > 0 ? <LinkBtn title="Back" onPress={() => setI(i - 1)} color={th.mute} /> : <View />}
         <Row gap={14}>
           {['word', 'habits', 'goals'].includes(step) ? <LinkBtn title="Skip" onPress={() => setI(i + 1)} color={th.mute} /> : null}
-          <Btn title={cta} onPress={next} style={{ backgroundColor: th.rose, borderColor: th.rose, minWidth: 140 }} textStyle={{ color: th.onRose, fontFamily: F.sansBold }} />
+          <Btn title={cta} onPress={next} style={{ backgroundColor: th.fill, borderColor: th.fill, minWidth: 140 }} textStyle={{ color: th.onRose, fontFamily: F.sansBold }} />
         </Row>
       </View>
     </KeyboardAvoidingView>

@@ -102,7 +102,7 @@ export default function Paywall() {
             kind="primary"
             onPress={buy}
             disabled={busy || !p.available}
-            style={{ flex: 1, backgroundColor: th.rose, borderColor: th.rose }}
+            style={{ flex: 1, backgroundColor: th.fill, borderColor: th.fill }}
             textStyle={{ color: th.onRose, fontFamily: F.sansBold }}
           />
           {busy ? <ActivityIndicator color={th.rose} /> : null}

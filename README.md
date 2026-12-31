@@ -44,8 +44,8 @@ Set in `src/config.js`:
 
 1. Create a project at supabase.com. Under Authentication → Providers, keep Email on.
 2. Put the project URL and **anon** key in `.env` as `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
-3. Give the server `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (secret: server only). It needs these
-   to delete accounts, which Apple requires for any app with sign-up.
+3. Give the server `SUPABASE_URL`, `SUPABASE_ANON_KEY` (checks sign-in tokens) and `SUPABASE_SERVICE_ROLE_KEY`
+   (secret, server only; used only to delete accounts, which Apple requires for any app with sign-up).
 4. Set your real Terms and Privacy Policy links: `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_PRIVACY_URL`.
 
 ## Go live: subscriptions (App Store, Google Play, RevenueCat)
@@ -62,19 +62,28 @@ Subscriptions must go through Apple's and Google's in-app purchase systems.
 ## Turn on the AI coaches (optional)
 
 1. Get an API key from the Anthropic Console.
-2. Start the coach server (Node 18+, nothing to install):
+2. Start the coach server (Node 18+, nothing to install). It refuses to start unless `ANTHROPIC_API_KEY`,
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `REVENUECAT_SECRET_KEY` are all set.
+   For local testing only, `ALLOW_OPEN=1` starts it anyway, listening on 127.0.0.1, with the missing checks off:
    ```bash
    cd server
-   ANTHROPIC_API_KEY=sk-ant-... node coach-server.js
+   ALLOW_OPEN=1 HOST=0.0.0.0 ANTHROPIC_API_KEY=sk-ant-... node coach-server.js   # HOST=0.0.0.0 so your phone on the LAN can reach it
    ```
-   On Windows PowerShell: `$env:ANTHROPIC_API_KEY="sk-ant-..."; node coach-server.js`
+   On Windows PowerShell: `$env:ALLOW_OPEN="1"; $env:HOST="0.0.0.0"; $env:ANTHROPIC_API_KEY="sk-ant-..."; node coach-server.js`
 3. Copy `.env.example` to `.env` and set your computer's LAN IP address (not `localhost`), for example:
    `EXPO_PUBLIC_SERVER_URL=http://192.168.1.20:8787`
 4. Restart Expo with `npx expo start -c`.
 
-Server settings (environment variables): `PORT` (default 8787), `COACH_MODEL` (default `claude-sonnet-5-5`),
-`COACH_LIMIT_PER_HOUR` (default 40), plus the Supabase and RevenueCat secrets above.
-Without the Supabase values the server is open to anyone: fine on your own network, never on the internet. The API key stays on the server and is never put in the app.
+Server settings (environment variables), besides the required secrets above: `PORT` (default 8787),
+`HOST` (default 0.0.0.0, or 127.0.0.1 with `ALLOW_OPEN=1`), `COACH_MODEL` (default `claude-sonnet-5-5`),
+`COACH_LIMIT_PER_HOUR` (per user, default 40), `IP_LIMIT_PER_HOUR` (per IP, checked before sign-in, default 120),
+`TRUST_PROXY=1` (only behind your own reverse proxy: rate-limit by `X-Forwarded-For`), `ALLOWED_ORIGINS`
+(comma-separated origins for browser CORS; leave empty for the phone app), `REVENUECAT_ENTITLEMENT` (default `premium`).
+Never run `ALLOW_OPEN=1` on the internet. The API key stays on the server and is never put in the app.
+Errors come back as `{ error, message }` with a stable `error` code: `bad_request`, `signed_out`, `not_premium`,
+`too_large`, `rate_limited`, `coach_unavailable`, `coach_declined`, `premium_check_unavailable`,
+`signin_check_unavailable`, `not_configured`, `delete_failed`. `GET /health` returns `{"ok":true}`.
+Deleting an account also deletes the person's RevenueCat customer record (best effort).
 Only a summary of the planner is sent to it; journal and gratitude text never are.
 
 ## Install it as a real app (optional)

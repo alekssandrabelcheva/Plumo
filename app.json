@@ -10,18 +10,35 @@
       "image": "./assets/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#fbf8f5",
-      "dark": { "image": "./assets/splash.png", "backgroundColor": "#1a1513" }
+      "dark": {
+        "image": "./assets/splash.png",
+        "backgroundColor": "#1a1513"
+      }
     },
     "ios": {
       "bundleIdentifier": "com.yourname.plumo",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "requireFullScreen": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.yourname.plumo",
-      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#fbf8f5" },
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#fbf8f5"
+      },
       "softwareKeyboardLayoutMode": "resize"
     },
-    "web": { "favicon": "./assets/icon.png" },
-    "plugins": ["expo-font"]
+    "web": {
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      "expo-font"
+    ]
   }
 }

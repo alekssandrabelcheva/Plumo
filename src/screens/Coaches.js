@@ -187,7 +187,7 @@ export default function Coaches() {
             onPress={send}
             disabled={!text.trim() || busy}
             accessibilityLabel="Send"
-            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: th.rose, alignItems: 'center', justifyContent: 'center', opacity: !text.trim() || busy ? 0.45 : 1 }}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: th.fill, alignItems: 'center', justifyContent: 'center', opacity: !text.trim() || busy ? 0.45 : 1 }}
           >
             <Svg width={20} height={20} viewBox="0 0 24 24">
               <Path d="M12 19V5M5 12l7-7 7 7" stroke={th.onRose} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />

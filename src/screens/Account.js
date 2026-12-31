@@ -3,8 +3,7 @@ import { Linking, View } from 'react-native';
 import { useTheme } from '../theme';
 import { useAuth } from '../auth';
 import { useBilling } from '../billing';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { dataKey, useNav } from '../store';
+import { removeAccountData, useNav } from '../store';
 import { LINKS } from '../config';
 import { Btn, Card, ConfirmLink, Input, LinkBtn, Row, Screen, T } from '../components';
 
@@ -103,9 +102,8 @@ export default function Account() {
               const uid = user.id;
               await deleteAccount();
               // Also wipe this account's planner from the phone (after the last save has run).
-              setTimeout(() => {
-                AsyncStorage.multiRemove([dataKey(uid), `plumo.previewPremium.${uid}`]).catch(() => {});
-              }, 600);
+              // Runs twice in case a last save lands just after the first wipe.
+              [700, 2000].forEach((ms) => setTimeout(() => removeAccountData(uid).catch(() => {}), ms));
             } catch (e) {
               setMsg(e.message);
             }
