@@ -18,7 +18,7 @@ const assert = require('assert');
   assert(await p.getByText('Yoga').isVisible()); await tab('Goals'); assert.equal(await p.getByLabel('Current').inputValue(), '25');
   await tab('Journal'); assert(await p.getByText('Old entry').isVisible()); console.log('✓ v1 data opens in new layout');
 
-  await p.evaluate(() => { localStorage.clear(); localStorage.setItem('plumo.previewAccount', JSON.stringify({ id: 'local-t', name: 'Test', email: 't@e.st', pw: 'x', signedIn: true })); localStorage.setItem('plumo.previewPremium.local-t', JSON.stringify({ plan: 'yearly' })); }); await p.reload(); await p.getByText('Skip setup').click(); await p.waitForSelector('text=Make 2027 yours');
+  await p.evaluate(() => { localStorage.clear(); localStorage.setItem('plumo.previewAccount', JSON.stringify({ id: 'local-t', name: 'Test', email: 't@e.st', pw: 'x', signedIn: true })); localStorage.setItem('plumo.previewPremium.local-t', JSON.stringify({ plan: 'yearly' })); }); await p.reload(); await p.getByText('Skip setup').click(); await p.waitForTimeout(700); await p.evaluate(() => { const k = 'plumo.data.local-t'; const d = JSON.parse(localStorage.getItem(k)); d.set.today = { one: true, energy: true, areas: true, calm: true, people: true }; localStorage.setItem(k, JSON.stringify(d)); }); await p.reload(); await p.waitForSelector('text=Make 2027 yours');
   await p.getByText('Move for 30 minutes').click();
   await p.getByLabel('Add 1 glasses').click(); await p.getByLabel('Add 1 glasses').click();
   await p.getByText('+ bottle 0.5 L').click(); await p.getByLabel('Remove 1 glasses').click();

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { areaColor, F, mix, useTheme } from './theme';
 import { useNav } from './store';
@@ -361,6 +361,36 @@ export function DateNav({ label, onPrev, onNext, backLabel, onBack }) {
 }
 
 // Two-tap remove. Resets after 3 s. Never uses Alert.
+// A labelled on/off switch, used for the optional parts of the app.
+export function SwitchRow({ label, sub, value, onValueChange }) {
+  const th = useTheme();
+  return (
+    <Pressable
+      onPress={() => onValueChange(!value)}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      aria-checked={value}
+      accessibilityLabel={label}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52 }}
+    >
+      <View style={{ flex: 1 }}>
+        <T c={value ? th.ink : th.mute}>{label}</T>
+        {sub ? <T v="small">{sub}</T> : null}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        tabIndex={-1}
+        trackColor={{ false: th.cell, true: th.rose }}
+        thumbColor={th.bg}
+        activeThumbColor={th.bg}
+      />
+    </Pressable>
+  );
+}
+
 // Removes on the first tap. Callers pass the change to useStore().remove so it can be undone.
 export function RemoveBtn({ onPress, label = 'Remove', compact, name }) {
   const th = useTheme();

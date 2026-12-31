@@ -21,8 +21,9 @@ const assert = require('assert');
     assert.equal(await p.getByText('Water', { exact: true }).count(), 1);
     await p.screenshot({ path: `${process.argv[2]}/reading-${pickReading ? 'yes' : 'no'}.png` });
     await p.getByText('Continue').click();
+    await p.getByText('Your Today page').waitFor(); await p.getByText('Continue').click();
     await p.getByText(pickReading ? 'daily targets for water, reading and steps.' : 'daily targets for water and steps.', { exact: false }).waitFor();
-    await p.getByText('Start planning').click(); await p.getByText('Top three').waitFor();
+    await p.getByText('Start planning').click(); await p.getByText('Choose what shows here →').waitFor();
     assert.equal(await p.getByText('Reading', { exact: true }).count(), pickReading ? 1 : 0);
     console.log(`✓ ${pickReading ? 'reading habit' : 'no reading'}: targets step and Today ${pickReading ? 'show' : 'hide'} Reading`);
     if (!pickReading) {
@@ -32,7 +33,7 @@ const assert = require('assert');
       await p.getByText('pages a day').waitFor(); await p.waitForTimeout(500);
       assert.equal(await p.getByLabel('Show Reading on Today').isChecked(), true);
       await p.screenshot({ path: `${process.argv[2]}/reading-edit.png` });
-      await p.getByText('Close').click(); await p.getByText('Top three').waitFor(); await p.getByText('Reading', { exact: true }).waitFor();
+      await p.getByText('Close').click(); await p.getByText('Choose what shows here →').waitFor(); await p.getByText('Reading', { exact: true }).waitFor();
       await p.getByRole('tab', { name: 'Week' }).click();
       console.log('✓ switching Reading on in Edit shows it on Today');
     }

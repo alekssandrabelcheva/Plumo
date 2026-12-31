@@ -5,8 +5,8 @@ import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import { HABIT_IDEAS } from '../suggestions';
-import { Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, NumberField, Row, Screen, T } from '../components';
-import { nid, thousands } from '../utils';
+import { Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, NumberField, Row, Screen, SwitchRow, T } from '../components';
+import { nid, thousands, TODAY_SECTIONS } from '../utils';
 
 // Five small colour dots to pick a life area; the chosen one gets a ring.
 function AreaDots({ set, value, onChange }) {
@@ -78,8 +78,16 @@ export default function Edit() {
     <Screen>
       <View style={{ gap: 6, paddingBottom: 18 }}>
         <T v="hero">Edit your plan</T>
-        <T mute>Add, rename or remove habits and goals, and set your daily targets.</T>
+        <T mute>Choose what’s on your Today page, add or remove habits and goals, and set your daily targets.</T>
       </View>
+
+      <Section title="Your Today page" sub="Keep it light: turn on only what helps.">
+        <View>
+          {TODAY_SECTIONS.map((x) => (
+            <SwitchRow key={x.id} label={x.name} sub={x.sub} value={!!set.today[x.id]} onValueChange={(v) => updateSet((s) => { s.today[x.id] = v; })} />
+          ))}
+        </View>
+      </Section>
 
       <Section title="Habits" sub={premium ? 'As many as you like.' : `${set.habits.length} of ${FREE.habits} on the free plan.`}>
         {set.habits.length === 0 ? <T v="empty">No habits yet.</T> : null}

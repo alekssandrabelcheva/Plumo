@@ -214,20 +214,6 @@ export default function Today() {
         </T>
       ) : null}
 
-      <Section title="Top three">
-        {log.top.map((x, i) => (
-          <Row key={i} gap={4}>
-            <Tick on={x.d} onPress={() => upd((d) => { d.top[i].d = !d.top[i].d; })} />
-            <Input
-              style={[{ flex: 1, borderBottomWidth: 0 }, x.d && { textDecorationLine: 'line-through', color: th.mute }]}
-              placeholder={['The one thing that matters most', 'Second', 'Third'][i]}
-              value={x.t}
-              onChangeText={(v) => upd((d) => { d.top[i].t = v; })}
-            />
-          </Row>
-        ))}
-      </Section>
-
       <Section
         title="Habits"
         right={
@@ -268,6 +254,7 @@ export default function Today() {
         </Card>
       ) : null}
 
+      {set.today.energy ? (
       <Section title="Energy" right={<T v="small">{log.en ? `${log.en} of 10` : ''}</T>}>
         <Row gap={3}>
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
@@ -285,7 +272,9 @@ export default function Today() {
           })}
         </Row>
       </Section>
+      ) : null}
 
+      {set.today.areas ? (
       <Section title="Life areas">
         {set.areas.map((a) => {
           const col = areaColor(a.c, th);
@@ -312,8 +301,28 @@ export default function Today() {
         })}
       </Section>
 
-      <Calm log={log} date={day} />
-      <People />
+      ) : null}
+
+      {set.today.calm ? <Calm log={log} date={day} /> : null}
+      {set.today.people ? <People /> : null}
+
+      {set.today.one ? (
+        <Section title="The one thing">
+          <T v="small">{isToday ? 'Before bed: what mattered most today?' : 'What mattered most that day.'}</T>
+          <Input
+            multiline
+            style={{ fontFamily: F.serifItalic, fontSize: 19, lineHeight: 25 }}
+            placeholder="One thing, in a few words…"
+            value={log.top[0].t}
+            accessibilityLabel="The one thing that mattered today"
+            onChangeText={(v) => upd((d) => { d.top[0].t = v; })}
+          />
+        </Section>
+      ) : null}
+
+      <Pressable onPress={() => open('Edit')} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 8 }}>
+        <T v="small">Choose what shows here →</T>
+      </Pressable>
     </Screen>
   );
 }

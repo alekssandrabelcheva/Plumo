@@ -35,6 +35,7 @@ const assert = require('assert');
   await p.getByText('2,000 ml').waitFor(); await shot('5-targets');
   await p.getByText('Back').click(); await p.getByText('Choose your goals').waitFor(); assert(await p.getByText('2 of 2 chosen').isVisible());
   await p.getByText('Continue').click(); await p.getByText('Continue').click();
+  await p.getByText('Your Today page').waitFor(); await p.getByLabel('Calm mind').first().click(); await p.getByText('Continue').click();
   await p.getByText('Your year of').waitFor(); await shot('6-done'); console.log('✓ back keeps choices; summary shows year of Brave');
   await p.getByText('Start planning').click();
   await p.getByText('Year of').waitFor(); await p.waitForTimeout(600);

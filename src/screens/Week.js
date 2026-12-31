@@ -272,10 +272,12 @@ export default function Week() {
             <Bars values={logs.map((l) => (l.en || 0) / 10)} labels={DAY_SHORT.map((d) => d[0])} highlight={dates.indexOf(today())} height={60} />
           </Card>
 
-          <Card>
-            <T v="h3">Life areas</T>
-            <AreaChart set={set} logs={logs} />
-          </Card>
+          {set.today.areas || logs.some((l) => Object.keys(l.ar).length) ? (
+            <Card>
+              <T v="h3">Life areas</T>
+              <AreaChart set={set} logs={logs} />
+            </Card>
+          ) : null}
         </>
       ) : (
         <Card>

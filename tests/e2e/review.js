@@ -66,7 +66,7 @@ const assert = require('assert');
   assert.equal(await p.getByText('Read 24 books', { exact: true }).count(), 1); // finished goal is not a carry-over, still in ideas
   assert.equal(await p.getByText(/Carry over · 24/).count(), 0);
   await p.getByText('Run a 10K', { exact: true }).click(); await shot('6-carry'); console.log('✓ unfinished goal offered as carry-over, finished one not');
-  await p.getByText('Continue').click(); await p.getByText('Continue').click(); await p.getByText('Start 2028').click();
+  await p.getByText('Continue').click(); await p.getByText('Continue').click(); await p.getByText('Your Today page').waitFor(); await p.getByText('Continue').click(); await p.getByText('Start 2028').click();
   await p.getByText('Year of').waitFor(); await p.waitForTimeout(600);
   s = await data();
   assert.equal(s.year, 2028); assert.equal(s.word, 'Steady'); assert.equal(s.statement, ''); assert.equal(s.goals.length, 1);

@@ -11,7 +11,7 @@ function iso(d){const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-
     for (let i = 0; i < 24; i++) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12); const k = iso(d);
       days[k] = { h: Object.fromEntries(['h1','h2','h3'].filter((_, j) => (i + j) % 3 !== 0 || i === 0).map(h => [h, true])),
-        top: [{ t: i === 0 ? 'Send the portfolio' : 'Plan', d: i !== 0 }, { t: i === 0 ? 'Book the dentist' : '', d: i === 0 }, { t: i === 0 ? 'Long walk with Mum' : '', d: false }],
+        top: [{ t: i === 0 ? 'Long walk with Mum' : 'Finished the first draft', d: false }, { t: '', d: false }, { t: '', d: false }],
         en: 5 + ((i * 3) % 5), ar: { a1: 3 + (i % 2), a2: 3 + (i % 3 === 0 ? 1 : 0), a3: 4 + (i % 2), a4: 3 + (i % 2), a5: 2 + (i % 3) },
         jr: i % 2 === 0 ? 'Slow morning, coffee by the window. Finished the first draft and felt light for the rest of the day.' : '',
         gr: i % 3 === 0 ? 'Sunlight, a good book, Mum’s voice' : '',
@@ -19,7 +19,7 @@ function iso(d){const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-
     }
     const mon = new Date(now); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
     const prev = new Date(mon); prev.setDate(prev.getDate() - 7);
-    const set = { word: 'Bloom', statement: 'I feel strong, calm and proud of what I made.', sample: false,
+    const set = { today: { one: true, energy: true, areas: false, calm: false, people: false }, word: 'Bloom', statement: 'I feel strong, calm and proud of what I made.', sample: false,
       habits: [{ id: 'h1', name: 'Morning stretch', area: 'a2' }, { id: 'h2', name: 'Read 20 pages', area: 'a4' }, { id: 'h3', name: 'Deep work block', area: 'a1' }],
       goals: [{ id: 'g1', title: 'Read 24 books', area: 'a4', cur: 7, target: 24, unit: 'books', due: '2027-12-31', ms: [{ id: 'm1', t: 'Six by March', d: true }] },
               { id: 'g2', title: 'Run a 10K', area: 'a2', cur: 6, target: 10, unit: 'km', due: '2027-09-30', ms: [] },

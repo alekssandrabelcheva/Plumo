@@ -108,9 +108,19 @@ export const DEFAULT_AREAS = [
   { id: 'a5', name: 'Money', c: 4 },
 ];
 
+// Optional parts of the Today page. New accounts start light; each one is a switch on the Edit page.
+export const TODAY_SECTIONS = [
+  { id: 'one', name: 'The one thing', sub: 'At the end of the day: what mattered most', start: true },
+  { id: 'energy', name: 'Energy', sub: 'Tap how much energy you had, 1 to 10', start: true },
+  { id: 'areas', name: 'Life areas', sub: 'Rate how each part of life felt, 1 to 5', start: false },
+  { id: 'calm', name: 'Calm mind', sub: 'A few small moments of calm to tick off', start: false },
+  { id: 'people', name: 'People I love', sub: 'A nudge to call or text the people who matter', start: false },
+];
+
 export function defaults(year = planYearFor()) {
   return {
     year,
+    today: Object.fromEntries(TODAY_SECTIONS.map((x) => [x.id, x.start])),
     reviews: {}, // year -> { answers, word, snooze, done, goals }
     sample: true,
     onboarded: false, // false until the welcome setup is finished or skipped
@@ -163,6 +173,12 @@ export function migrate(input) {
   // Data saved before plan years existed was all for 2027.
   s.year = Number.isInteger(s.year) && s.year > 2000 && s.year < 3000 ? s.year : obj(input) && Object.keys(input).length ? 2027 : d.year;
   s.reviews = obj(s.reviews) ? s.reviews : {};
+  // Today page sections were added later: accounts saved before them keep every section on.
+  const old = obj(input) && Object.keys(input).length > 0;
+  const savedToday = obj(s.today) ? s.today : {};
+  s.today = Object.fromEntries(
+    TODAY_SECTIONS.map((x) => [x.id, typeof savedToday[x.id] === 'boolean' ? savedToday[x.id] : old && !obj(s.today) ? true : x.start])
+  );
   for (const k of Object.keys(s.reviews)) {
     const r = obj(s.reviews[k]) ? s.reviews[k] : {};
     const answers = obj(r.answers) ? r.answers : {};
@@ -315,6 +331,7 @@ function active(log) {
     Object.values(log.tr).some((v) => v > 0) ||
     Object.values(log.calm).some(Boolean) ||
     log.top.some((x) => x.d) ||
+    log.top[0].t.trim() !== '' ||
     log.en != null ||
     Object.keys(log.ar).length > 0 ||
     log.gr.trim() !== '' ||

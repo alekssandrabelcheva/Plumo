@@ -7,10 +7,10 @@ import { useAuth } from '../auth';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import { GOAL_IDEAS, HABIT_IDEAS, WORDS } from '../suggestions';
-import { AreaPicker, Btn, Chip, Dot, Input, LinkBtn, NumberField, Row, T, Tick } from '../components';
-import { isReading, nid, thousands } from '../utils';
+import { AreaPicker, Btn, Chip, Dot, Input, LinkBtn, NumberField, Row, SwitchRow, T, Tick } from '../components';
+import { isReading, nid, thousands, TODAY_SECTIONS } from '../utils';
 
-const STEPS = ['hello', 'word', 'habits', 'goals', 'trackers', 'done'];
+const STEPS = ['hello', 'word', 'habits', 'goals', 'trackers', 'today', 'done'];
 
 function Progress({ i }) {
   const th = useTheme();
@@ -60,6 +60,7 @@ export default function Welcome({ again, newYear, onClose }) {
   // Unfinished goals from the year that's ending, offered first with their progress kept.
   const carry = newYear ? set.goals.filter((g) => !(g.target > 0 && g.cur >= g.target)) : [];
   const [trackers, setTrackers] = useState(set.trackers.map((t) => ({ ...t })));
+  const [sections, setSections] = useState({ ...set.today });
   const [custom, setCustom] = useState('');
   const [customArea, setCustomArea] = useState(set.areas[1].id);
   const [gTitle, setGTitle] = useState('');
@@ -119,6 +120,7 @@ export default function Welcome({ again, newYear, onClose }) {
         goal: (trackers.find((x) => x.id === t.id) || t).goal,
         on: t.id === 'reading' ? wantsReading : t.on !== false,
       }));
+      s.today = { ...sections };
       s.onboarded = true;
     });
     onClose && onClose();
@@ -243,6 +245,19 @@ export default function Welcome({ again, newYear, onClose }) {
             />
           </Row>
         ))}
+      </View>
+    );
+  } else if (step === 'today') {
+    body = (
+      <View style={{ gap: 14 }}>
+        <T v="h2">Your Today page</T>
+        <T mute>Keep it light. Turn on only what helps; you can change this any time.</T>
+        <View>
+          {TODAY_SECTIONS.map((x) => (
+            <SwitchRow key={x.id} label={x.name} sub={x.sub} value={!!sections[x.id]} onValueChange={(v) => setSections({ ...sections, [x.id]: v })} />
+          ))}
+        </View>
+        <T v="small">Habits and your daily targets are always there.</T>
       </View>
     );
   } else {
