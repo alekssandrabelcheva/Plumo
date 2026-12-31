@@ -5,19 +5,20 @@ import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import { HABIT_IDEAS } from '../suggestions';
-import { Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, NumberField, Row, Screen, SwitchRow, T } from '../components';
-import { nid, thousands, TODAY_SECTIONS } from '../utils';
+import { AreasEditor, Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, NumberField, Row, Screen, SwitchRow, T } from '../components';
+import { MAX_AREAS, nextAreaColor, nid, thousands, TODAY_SECTIONS } from '../utils';
 
 // Five small colour dots to pick a life area; the chosen one gets a ring.
 function AreaDots({ set, value, onChange }) {
   const th = useTheme();
-  const cur = set.areas.find((a) => a.id === value) || set.areas[0];
+  const cur = set.areas.find((a) => a.id === value);
+  if (!set.areas.length) return null;
   return (
     <Row gap={0}>
       {set.areas.map((a) => {
         const on = a.id === value;
         return (
-          <Pressable key={a.id} onPress={() => onChange(a.id)} accessibilityLabel={`Life area ${a.name}`} accessibilityState={{ selected: on }}
+          <Pressable key={a.id} onPress={() => onChange(on ? '' : a.id)} accessibilityLabel={`Life area ${a.name}`} accessibilityState={{ selected: on }}
             style={{ width: 34, height: 40, alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: on ? 1.5 : 0, borderColor: th.ink, alignItems: 'center', justifyContent: 'center' }}>
               <Dot color={areaColor(a.c, th)} size={on ? 12 : 10} />
@@ -25,7 +26,7 @@ function AreaDots({ set, value, onChange }) {
           </Pressable>
         );
       })}
-      <T v="small" style={{ marginLeft: 6, flexShrink: 1 }} numberOfLines={1}>{cur.name}</T>
+      <T v="small" style={{ marginLeft: 6, flexShrink: 1 }} numberOfLines={1}>{cur ? cur.name : 'No area'}</T>
     </Row>
   );
 }
@@ -48,7 +49,7 @@ export default function Edit() {
   const { premium } = useBilling();
   const { setTab, setWelcomeAgain } = useNav();
   const [hName, setHName] = useState('');
-  const [hArea, setHArea] = useState(set.areas[1].id);
+  const [hArea, setHArea] = useState((set.areas[1] || set.areas[0] || {}).id || '');
   const [gTitle, setGTitle] = useState('');
   const [gTarget, setGTarget] = useState('');
   const [gUnit, setGUnit] = useState('');
@@ -61,14 +62,14 @@ export default function Edit() {
   const addHabit = (name = hName, area = hArea) => {
     const n = name.trim();
     if (!n || habitsFull) return;
-    updateSet((s) => { s.habits.push({ id: nid('h'), name: n, area }); });
+    updateSet((s) => { s.habits.push({ id: nid('h'), name: n, area: s.areas.some((a) => a.id === area) ? area : '' }); });
     setHName('');
   };
   const addGoal = () => {
     if (!gTitle.trim() || !(gT > 0) || goalsFull) return;
     updateSet((s) => {
       if (s.sample) { s.goals = []; s.sample = false; }
-      s.goals.push({ id: nid('g'), title: gTitle.trim(), area: set.areas[0].id, cur: 0, target: gT, unit: gUnit.trim(), due: `${set.year}-12-31`, ms: [] });
+      s.goals.push({ id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: `${set.year}-12-31`, ms: [] });
     });
     setGTitle(''); setGTarget(''); setGUnit('');
   };
@@ -183,13 +184,17 @@ export default function Edit() {
         ))}
       </Section>
 
-      <Section title="Life areas" sub="Rename them to fit your life.">
-        {set.areas.map((a) => (
-          <Row key={a.id} gap={10}>
-            <Dot color={areaColor(a.c, th)} size={8} />
-            <Input style={{ flex: 1 }} value={a.name} accessibilityLabel="Life area name" onChangeText={(v) => updateSet((s) => { const x = s.areas.find((q) => q.id === a.id); if (x) x.name = v; })} />
-          </Row>
-        ))}
+      <Section title="Life areas" sub={`Your own parts of life, for colour-coding and rating. ${set.areas.length} of ${MAX_AREAS}.`}>
+        <AreasEditor
+          areas={set.areas}
+          onRename={(id, v) => updateSet((s) => { const x = s.areas.find((q) => q.id === id); if (x) x.name = v; })}
+          onAdd={(n) => updateSet((s) => { s.areas.push({ id: nid('a'), name: n, c: nextAreaColor(s.areas) }); })}
+          onRemove={(a) => remove(`“${a.name || 'Life area'}” removed`, (s) => {
+            s.areas = s.areas.filter((x) => x.id !== a.id);
+            s.habits.forEach((h) => { if (h.area === a.id) h.area = ''; });
+            s.goals.forEach((g) => { if (g.area === a.id) g.area = ''; });
+          })}
+        />
       </Section>
 
       <Card>

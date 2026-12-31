@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { areaColor, F, useTheme } from '../theme';
+import { areaColorOf, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
 import { Bars, Btn, Card, Dot, Input, Locked, ProgressBar, Row, Screen, T } from '../components';
@@ -93,14 +93,14 @@ export default function Review() {
             <T v="h3">Your habits</T>
             {habitRows.length === 0 ? <T v="empty">No habits this year.</T> : null}
             {habitRows.map(({ h, n }) => {
-              const a = set.areas.find((x) => x.id === h.area) || set.areas[0];
+              const col = areaColorOf(set, h.area, th);
               return (
                 <View key={h.id} style={{ gap: 6 }}>
                   <Row style={{ justifyContent: 'space-between' }}>
-                    <Row gap={8} style={{ flex: 1 }}><Dot color={areaColor(a.c, th)} size={6} /><T numberOfLines={1} style={{ flexShrink: 1 }}>{h.name}</T></Row>
+                    <Row gap={8} style={{ flex: 1 }}><Dot color={col} size={6} /><T numberOfLines={1} style={{ flexShrink: 1 }}>{h.name}</T></Row>
                     <T v="small">{n} {n === 1 ? 'day' : 'days'}</T>
                   </Row>
-                  <ProgressBar value={info.dayN ? n / info.dayN : 0} color={areaColor(a.c, th)} />
+                  <ProgressBar value={info.dayN ? n / info.dayN : 0} color={col} />
                 </View>
               );
             })}

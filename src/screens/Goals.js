@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { areaColor, F, useTheme } from '../theme';
+import { areaColor, areaColorOf, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { AreaPicker, Btn, Card, RemoveBtn, Dot, Fold, Input, LinkBtn, Locked, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { useBilling } from '../billing';
@@ -94,8 +94,7 @@ function GoalCard({ g }) {
   const th = useTheme();
   const { set, updateSet, remove } = useStore();
   const [ms, setMs] = useState('');
-  const area = set.areas.find((a) => a.id === g.area) || set.areas[0];
-  const col = areaColor(area.c, th);
+  const col = areaColorOf(set, g.area, th);
   const p = pct(g);
   const edit = (fn) =>
     updateSet((s) => {
@@ -160,7 +159,7 @@ function NewGoal() {
   const [title, setTitle] = useState('');
   const [target, setTarget] = useState('');
   const [unit, setUnit] = useState('');
-  const [area, setArea] = useState(set.areas[0].id);
+  const [area, setArea] = useState((set.areas[0] || {}).id || '');
   const tNum = parseFloat(String(target).replace(',', '.'));
   const ok = title.trim() && isFinite(tNum) && tNum > 0;
   const add = () => {

@@ -275,7 +275,12 @@ export default function Today() {
       ) : null}
 
       {set.today.areas ? (
-      <Section title="Life areas">
+      <Section title="Life areas" right={<LinkBtn title="Edit" onPress={() => open('Edit')} style={{ minHeight: 32 }} />}>
+        {set.areas.length === 0 ? (
+          <Pressable onPress={() => open('Edit')} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <T v="empty">No life areas yet. Tap to choose yours.</T>
+          </Pressable>
+        ) : null}
         {set.areas.map((a) => {
           const col = areaColor(a.c, th);
           return (

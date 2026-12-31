@@ -100,6 +100,21 @@ export const DEFAULT_CALM = [
   { id: 'c3', t: 'Phone away for an hour' },
 ];
 
+export const MAX_AREAS = 8;
+
+// Ideas offered when choosing life areas; the first five are the starting set.
+export const AREA_PRESETS = ['Career', 'Health & wellness', 'Love & family', 'Personal growth', 'Money', 'Friends', 'Home', 'Creativity', 'Rest & play', 'Learning', 'Faith & spirit', 'Travel'];
+
+export function areaById(set, id) {
+  return set.areas.find((a) => a.id === id) || null;
+}
+
+// The first colour no area uses yet.
+export function nextAreaColor(areas) {
+  for (let i = 0; i < MAX_AREAS; i += 1) if (!areas.some((a) => a.c === i)) return i;
+  return areas.length % MAX_AREAS;
+}
+
 export const DEFAULT_AREAS = [
   { id: 'a1', name: 'Career', c: 0 },
   { id: 'a2', name: 'Health & wellness', c: 1 },
@@ -173,11 +188,10 @@ export function migrate(input) {
   // Data saved before plan years existed was all for 2027.
   s.year = Number.isInteger(s.year) && s.year > 2000 && s.year < 3000 ? s.year : obj(input) && Object.keys(input).length ? 2027 : d.year;
   s.reviews = obj(s.reviews) ? s.reviews : {};
-  // Today page sections were added later: accounts saved before them keep every section on.
-  const old = obj(input) && Object.keys(input).length > 0;
+  // Today page sections were added later; accounts without them get the light start.
   const savedToday = obj(s.today) ? s.today : {};
   s.today = Object.fromEntries(
-    TODAY_SECTIONS.map((x) => [x.id, typeof savedToday[x.id] === 'boolean' ? savedToday[x.id] : old && !obj(s.today) ? true : x.start])
+    TODAY_SECTIONS.map((x) => [x.id, typeof savedToday[x.id] === 'boolean' ? savedToday[x.id] : x.start])
   );
   for (const k of Object.keys(s.reviews)) {
     const r = obj(s.reviews[k]) ? s.reviews[k] : {};
@@ -195,14 +209,19 @@ export function migrate(input) {
   s.vision = obj(s.vision) ? s.vision : {};
   s.checkins = obj(s.checkins) ? s.checkins : {};
 
-  // Areas: exactly 5, keep saved names.
-  const saved = arr(s.areas) ? s.areas.filter(obj) : [];
-  s.areas = d.areas.map((a, i) => {
-    const m = saved.find((x) => x.id === a.id) || saved[i];
-    return m ? { id: str(m.id, a.id), name: str(m.name, a.name), c: num(m.c, a.c) } : a;
-  });
+  // Areas: the person's own list, 0 to MAX_AREAS. Data with no list gets the five presets.
+  // (Earlier versions always saved exactly five, so their lists open unchanged.)
+  if (arr(s.areas)) {
+    const seen = new Set();
+    s.areas = s.areas
+      .filter(obj)
+      .map((m, i) => ({ id: str(m.id, nid('a')), name: str(m.name), c: num(m.c, i) }))
+      .filter((a) => (seen.has(a.id) ? false : seen.add(a.id)))
+      .slice(0, MAX_AREAS);
+  } else s.areas = d.areas;
   const areaIds = s.areas.map((a) => a.id);
-  const fixArea = (id) => (areaIds.includes(id) ? id : areaIds[0]);
+  // A habit or goal may have no area ('').
+  const fixArea = (id) => (areaIds.includes(id) ? id : '');
 
   s.habits = arr(s.habits)
     ? s.habits.filter(obj).map((h) => ({ id: str(h.id, nid('h')), name: str(h.name), area: fixArea(h.area) }))

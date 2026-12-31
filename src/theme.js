@@ -12,7 +12,7 @@ export const DARK = {
   rose: '#d99b87', deep: '#efb9a6', cell: '#2a221e', danger: '#ef8a76', onRose: '#1a1513',
 };
 
-export const AREA_COLORS = ['#7c4434', '#c4826f', '#d8b48c', '#8d9a82', '#a9796b'];
+export const AREA_COLORS = ['#7c4434', '#c4826f', '#d8b48c', '#8d9a82', '#a9796b', '#7d8ca3', '#b39bb5', '#a39462'];
 
 export const F = {
   serif: 'CormorantGaramond_600SemiBold',
@@ -27,6 +27,12 @@ export function useTheme() {
 }
 
 // Area colour, lightened a little in dark mode so the deep brown stays visible.
+// Colour of a habit's or goal's area; a quiet grey when it has none.
+export function areaColorOf(set, id, theme) {
+  const a = set.areas.find((x) => x.id === id);
+  return a ? areaColor(a.c, theme) : theme.line;
+}
+
 export function areaColor(c, theme) {
   const base = AREA_COLORS[c % AREA_COLORS.length];
   return theme && theme.dark ? mix(base, '#ffffff', 0.18) : base;

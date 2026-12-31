@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
-import { areaColor, F, mix, useTheme } from '../theme';
+import { areaColor, areaColorOf, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { Bars, Card, DateNav, Dot, Input, LinkBtn, Locked, MedalRow, Ring, Row, Screen, T } from '../components';
 import { useBilling } from '../billing';
@@ -53,8 +53,7 @@ function HabitWeek({ dates }) {
   const t = today();
   if (!set.habits.length) return <T v="empty">No habits yet.</T>;
   return set.habits.map((h) => {
-    const a = set.areas.find((x) => x.id === h.area) || set.areas[0];
-    const col = areaColor(a.c, th);
+    const col = areaColorOf(set, h.area, th);
     const n = dates.filter((d) => getDay(days, d).h[h.id]).length;
     return (
       <View key={h.id} style={{ gap: 4 }}>

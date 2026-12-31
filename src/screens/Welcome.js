@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { areaColor, F, useTheme } from '../theme';
+import { areaColor, areaColorOf, F, useTheme } from '../theme';
 import { useStore } from '../store';
 import { useAuth } from '../auth';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import { GOAL_IDEAS, HABIT_IDEAS, WORDS } from '../suggestions';
-import { AreaPicker, Btn, Chip, Dot, Input, LinkBtn, NumberField, Row, SwitchRow, T, Tick } from '../components';
-import { isReading, nid, thousands, TODAY_SECTIONS } from '../utils';
+import { AreaPicker, AreasEditor, Btn, Chip, Dot, Input, LinkBtn, NumberField, Row, SwitchRow, T, Tick } from '../components';
+import { isReading, nextAreaColor, nid, thousands, TODAY_SECTIONS } from '../utils';
 
 const STEPS = ['hello', 'word', 'habits', 'goals', 'trackers', 'today', 'done'];
 
@@ -61,8 +61,9 @@ export default function Welcome({ again, newYear, onClose }) {
   const carry = newYear ? set.goals.filter((g) => !(g.target > 0 && g.cur >= g.target)) : [];
   const [trackers, setTrackers] = useState(set.trackers.map((t) => ({ ...t })));
   const [sections, setSections] = useState({ ...set.today });
+  const [areas, setAreas] = useState(set.areas.map((a) => ({ ...a })));
   const [custom, setCustom] = useState('');
-  const [customArea, setCustomArea] = useState(set.areas[1].id);
+  const [customArea, setCustomArea] = useState((set.areas[1] || set.areas[0] || {}).id || '');
   const [gTitle, setGTitle] = useState('');
   const [gTarget, setGTarget] = useState('');
   const [gUnit, setGUnit] = useState('');
@@ -74,12 +75,13 @@ export default function Welcome({ again, newYear, onClose }) {
   const trackerList = trackerNames.length > 1 ? `${trackerNames.slice(0, -1).join(', ')} and ${trackerNames.at(-1)}` : trackerNames[0] || '';
   const maxH = premium ? Infinity : FREE.habits;
   const maxG = premium ? Infinity : FREE.goals;
-  const areaCol = (id) => areaColor((set.areas.find((a) => a.id === id) || set.areas[0]).c, th);
+  const areaCol = (id) => areaColorOf(set, id, th);
+  const knownArea = (id) => (set.areas.some((a) => a.id === id) ? id : '');
 
   const toggleHabit = (idea) => {
     const on = habits.some((h) => h.name === idea.name);
     if (on) setHabits(habits.filter((h) => h.name !== idea.name));
-    else if (habits.length < maxH) setHabits([...habits, { id: nid('h'), name: idea.name, area: idea.area }]);
+    else if (habits.length < maxH) setHabits([...habits, { id: nid('h'), name: idea.name, area: knownArea(idea.area) }]);
   };
   const addCustomHabit = () => {
     const n = custom.trim();
@@ -93,12 +95,12 @@ export default function Welcome({ again, newYear, onClose }) {
     else if (goals.length < maxG && idea.ms)
       setGoals([...goals, { ...idea, ms: idea.ms.map((m) => ({ ...m })), due: `${YEAR}-12-31` }]);
     else if (goals.length < maxG)
-      setGoals([...goals, { id: nid('g'), title: idea.title, area: idea.area, cur: 0, target: idea.target, unit: idea.unit, due: `${YEAR}-12-31`, ms: [] }]);
+      setGoals([...goals, { id: nid('g'), title: idea.title, area: knownArea(idea.area), cur: 0, target: idea.target, unit: idea.unit, due: `${YEAR}-12-31`, ms: [] }]);
   };
   const gT = parseFloat(String(gTarget).replace(',', '.'));
   const addCustomGoal = () => {
     if (!gTitle.trim() || !(gT > 0) || goals.length >= maxG) return;
-    setGoals([...goals, { id: nid('g'), title: gTitle.trim(), area: set.areas[0].id, cur: 0, target: gT, unit: gUnit.trim(), due: `${YEAR}-12-31`, ms: [] }]);
+    setGoals([...goals, { id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: `${YEAR}-12-31`, ms: [] }]);
     setGTitle('');
     setGTarget('');
     setGUnit('');
@@ -121,6 +123,10 @@ export default function Welcome({ again, newYear, onClose }) {
         on: t.id === 'reading' ? wantsReading : t.on !== false,
       }));
       s.today = { ...sections };
+      s.areas = areas;
+      const ids = areas.map((a) => a.id);
+      s.habits.forEach((h) => { if (!ids.includes(h.area)) h.area = ''; });
+      s.goals.forEach((g) => { if (!ids.includes(g.area)) g.area = ''; });
       s.onboarded = true;
     });
     onClose && onClose();
@@ -254,7 +260,20 @@ export default function Welcome({ again, newYear, onClose }) {
         <T mute>Keep it light. Turn on only what helps; you can change this any time.</T>
         <View>
           {TODAY_SECTIONS.map((x) => (
-            <SwitchRow key={x.id} label={x.name} sub={x.sub} value={!!sections[x.id]} onValueChange={(v) => setSections({ ...sections, [x.id]: v })} />
+            <View key={x.id}>
+              <SwitchRow label={x.name} sub={x.sub} value={!!sections[x.id]} onValueChange={(v) => setSections({ ...sections, [x.id]: v })} />
+              {x.id === 'areas' && sections.areas ? (
+                <View style={{ paddingVertical: 10, paddingLeft: 12, borderLeftWidth: 1.5, borderLeftColor: th.cell, marginBottom: 6, gap: 8 }}>
+                  <T v="small">Keep these, rename them, or make your own.</T>
+                  <AreasEditor
+                    areas={areas}
+                    onRename={(id, v) => setAreas(areas.map((a) => (a.id === id ? { ...a, name: v } : a)))}
+                    onAdd={(n) => setAreas([...areas, { id: nid('a'), name: n, c: nextAreaColor(areas) }])}
+                    onRemove={(a) => setAreas(areas.filter((x) => x.id !== a.id))}
+                  />
+                </View>
+              ) : null}
+            </View>
           ))}
         </View>
         <T v="small">Habits and your daily targets are always there.</T>
