@@ -30,3 +30,13 @@ Code: https://github.com/alekssandrabelcheva/Plumo (branch main)
 
 ## Before launch
 Supabase project; store subscriptions; RevenueCat; real Terms and Privacy links (placeholders now); host the coach server; change bundle id `com.yourname.plumo`; EAS build and test on real phones. Not built: cloud sync, Sign in with Apple/Google.
+
+## Parked work (31 December 2026)
+
+- **Today page (done, on `main`):** "The one thing" sits at the end of Today. Energy, life areas,
+  calm mind and people I love are switches (`set.today`). Every account starts with the one thing and
+  energy on, and the rest off.
+- **Life areas the person chooses (parked on branch `wip/life-areas`, not tested):** presets plus
+  their own areas (0 to 8), and habits and goals can have no area. Parked because the owner said the
+  switch and editor placement isn't right and there's no clear Save button. Decide placement and
+  saving with the owner first. Details are in the handoff doc's "Parked: life areas" section.
