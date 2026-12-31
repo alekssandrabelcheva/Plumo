@@ -83,8 +83,8 @@ export default function Paywall() {
 
       <Card>
         {PREMIUM_FEATURES.map((f) => (
-          <Row key={f} gap={12}>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: th.rose }} />
+          <Row key={f} gap={12} style={{ alignItems: 'flex-start' }}>
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: th.rose, marginTop: 8 }} />
             <T style={{ flex: 1 }}>{f}</T>
           </Row>
         ))}

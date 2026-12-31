@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { areaColor, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
-import { AreaDot, Btn, Card, Chip, RemoveBtn, DateNav, Input, LinkBtn, ProgressBar, Row, Screen, T, Tick } from '../components';
-import { activeTrackers, activityStreak, addDays, daysSince, fmtDay, getDay, isDue, nid, overdue, thousands, today, yearInfo } from '../utils';
+import { AreaDot, Btn, Card, DateNav, Input, LinkBtn, ProgressBar, Row, Screen, T, Tick } from '../components';
+import { activeTrackers, activityStreak, addDays, daysSince, fmtDay, getDay, isDue, overdue, thousands, today, yearInfo } from '../utils';
 
 function Section({ title, right, children }) {
   return (
@@ -20,6 +20,7 @@ function Section({ title, right, children }) {
 function Year() {
   const th = useTheme();
   const { set } = useStore();
+  const { setWelcomeNewYear } = useNav();
   const y = yearInfo(set.year);
   const word = set.word.trim();
   return (
@@ -37,6 +38,12 @@ function Year() {
         {y.before ? `${y.until} ${y.until === 1 ? 'day' : 'days'} until ${set.year}` : `Day ${y.dayN} of ${y.len} · ${Math.round(y.behind * 100)}% behind you`}
       </T>
       <ProgressBar value={y.behind} height={2} />
+      {today() > `${set.year}-12-31` ? (
+        <Row gap={6} style={{ flexWrap: 'wrap' }}>
+          <T v="small">{set.year} is done.</T>
+          <LinkBtn title={`Plan ${set.year + 1} →`} onPress={() => setWelcomeNewYear(true)} />
+        </Row>
+      ) : null}
     </View>
   );
 }
@@ -61,6 +68,7 @@ function Tracker({ t, count, add }) {
   const btn = (label, d, a11y) => (
     <Pressable
       onPress={() => add(d)}
+      accessibilityRole="button"
       accessibilityLabel={a11y}
       hitSlop={4}
       style={({ pressed }) => [{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.4 }]}
@@ -80,12 +88,12 @@ function Tracker({ t, count, add }) {
             {count >= t.goal ? '  ·  Goal met' : ''}
           </T>
         </View>
-        {btn('−', -t.step, `Remove ${thousands(t.step)} ${t.unit}`)}
-        {btn('+', t.step, `Add ${thousands(t.step)} ${t.unit}`)}
+        {btn('−', -t.step, `Less ${t.name.toLowerCase()}`)}
+        {btn('+', t.step, `More ${t.name.toLowerCase()}`)}
       </Row>
       {water ? <Segments n={count} of={t.goal} /> : <ProgressBar value={count / t.goal} />}
       {water ? (
-        <Pressable onPress={() => add(t.big)} hitSlop={6} style={{ alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' }}>
+        <Pressable onPress={() => add(t.big)} hitSlop={6} accessibilityRole="button" style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
           <Text style={{ fontFamily: F.sansMed, fontSize: 13, color: th.deep }}>+ {t.bigLabel}</Text>
         </Pressable>
       ) : null}
@@ -93,93 +101,85 @@ function Tracker({ t, count, add }) {
   );
 }
 
-function People() {
+// People to stay close to. The list itself is edited on Edit your plan.
+function People({ date }) {
   const th = useTheme();
-  const { set, updateSet, remove } = useStore();
-  const [name, setName] = useState('');
-  const [every, setEvery] = useState(7);
-  const t = today();
-  const sorted = [...set.people].sort((a, b) => overdue(b, t) - overdue(a, t));
-  const add = () => {
-    const n = name.trim();
-    if (!n) return;
+  const { set, updateSet } = useStore();
+  const { open } = useNav();
+  const sorted = [...set.people].sort((a, b) => overdue(b, date) - overdue(a, date));
+  const toggle = (p) =>
     updateSet((s) => {
-      s.people.push({ id: nid('p'), name: n, every, last: null });
+      const x = s.people.find((q) => q.id === p.id);
+      if (!x) return;
+      if (x.last === date) {
+        // Tapped by mistake: put back the date from before.
+        x.last = x.prev || null;
+        x.prev = null;
+      } else if (!x.last || date > x.last) {
+        x.prev = x.last;
+        x.last = date;
+      }
     });
-    setName('');
-  };
   return (
     <Section title="People I love">
-      {sorted.length === 0 ? <T v="empty">Who do you want to stay close to?</T> : null}
+      {sorted.length === 0 ? (
+        <Pressable onPress={() => open('Edit')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
+          <T v="empty">Who do you want to stay close to? Tap to add them.</T>
+        </Pressable>
+      ) : null}
       {sorted.map((p) => {
-        const n = daysSince(p.last, t);
-        const due = isDue(p, t);
+        const n = daysSince(p.last, date);
+        const due = isDue(p, date);
+        const done = p.last === date;
         return (
           <Row key={p.id}>
             <View style={{ flex: 1 }}>
-              <T v="med">{p.name}</T>
+              <T v="med" numberOfLines={1}>{p.name}</T>
               <T v="small" c={due ? th.deep : undefined}>
                 {n == null ? 'Not yet' : n === 0 ? 'Today' : `${n} ${n === 1 ? 'day' : 'days'} ago`} · every {p.every} days
               </T>
             </View>
             <Btn
               small
-              kind={due ? 'primary' : 'soft'}
-              title={p.last === t ? 'Done' : 'Reached out'}
-              onPress={() =>
-                updateSet((s) => {
-                  const x = s.people.find((q) => q.id === p.id);
-                  if (x) x.last = t;
-                })
-              }
+              kind={done ? 'soft' : due ? 'primary' : 'ghost'}
+              title={done ? 'Done ✓' : 'Reached out'}
+              label={done ? `Reached out to ${p.name}. Tap to undo` : `Reached out to ${p.name}`}
+              onPress={() => toggle(p)}
             />
-            <RemoveBtn compact label="×" name={p.name} onPress={() => remove(`${p.name || 'Person'} removed`, (s) => { s.people = s.people.filter((q) => q.id !== p.id); })} />
           </Row>
         );
       })}
-      <Input placeholder="Add someone…" value={name} onChangeText={setName} onSubmitEditing={add} returnKeyType="done" />
-      {name.trim() ? (
-        <Row style={{ flexWrap: 'wrap' }} gap={8}>
-          {[3, 7, 14, 30].map((d) => (
-            <Chip key={d} label={`every ${d} days`} active={every === d} onPress={() => setEvery(d)} />
-          ))}
-          <Btn small title="Add" onPress={add} />
-        </Row>
-      ) : null}
     </Section>
   );
 }
 
+// Small moments of calm to tick off. The list itself is edited on Edit your plan.
 function Calm({ log, date }) {
-  const { set, updateSet, updateDay, remove } = useStore();
-  const [txt, setTxt] = useState('');
+  const { set, updateDay } = useStore();
+  const { open } = useNav();
   const done = set.calm.filter((c) => log.calm[c.id]).length;
-  const add = () => {
-    const v = txt.trim();
-    if (!v) return;
-    updateSet((s) => {
-      s.calm.push({ id: nid('c'), t: v });
-    });
-    setTxt('');
-  };
   return (
-    <Section title="Calm mind" right={<T v="small">{done} of {set.calm.length}</T>}>
-      {set.calm.map((c) => (
-        <Row key={c.id} gap={4}>
-          <Tick
-            on={!!log.calm[c.id]}
-            onPress={() =>
-              updateDay(date, (d) => {
-                if (d.calm[c.id]) delete d.calm[c.id];
-                else d.calm[c.id] = true;
-              })
-            }
-          />
-          <T style={{ flex: 1 }}>{c.t}</T>
-          <RemoveBtn compact label="×" name={c.t} onPress={() => remove('Calm moment removed', (s) => { s.calm = s.calm.filter((x) => x.id !== c.id); })} />
-        </Row>
-      ))}
-      <Input placeholder="Add a calm task…" value={txt} onChangeText={setTxt} onSubmitEditing={add} returnKeyType="done" />
+    <Section title="Calm mind" right={set.calm.length ? <T v="small">{done} of {set.calm.length}</T> : null}>
+      {set.calm.length === 0 ? (
+        <Pressable onPress={() => open('Edit')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
+          <T v="empty">Add a few calm moments to tick off.</T>
+        </Pressable>
+      ) : null}
+      {set.calm.map((c) => {
+        const on = !!log.calm[c.id];
+        const toggle = () =>
+          updateDay(date, (d) => {
+            if (d.calm[c.id]) delete d.calm[c.id];
+            else d.calm[c.id] = true;
+          });
+        return (
+          <Pressable key={c.id} onPress={toggle} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={c.t}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
+            <Tick on={on} />
+            <T style={{ flex: 1 }}>{c.t}</T>
+          </Pressable>
+        );
+      })}
     </Section>
   );
 }
@@ -197,6 +197,8 @@ export default function Today() {
     upd((d) => {
       d.tr[id] = Math.max(0, (d.tr[id] || 0) + n);
     });
+  const trackers = activeTrackers(set);
+  const showAreas = set.today.areas && set.areasOn !== false;
 
   return (
     <Screen>
@@ -204,27 +206,19 @@ export default function Today() {
       <DateNav
         label={isToday ? `Today · ${fmtDay(day)}` : fmtDay(day)}
         onPrev={() => setDay(addDays(day, -1))}
-        onNext={() => setDay(addDays(day, 1))}
+        onNext={day < t ? () => setDay(addDays(day, 1)) : null}
         backLabel="Back to today"
         onBack={isToday ? null : () => setDay(t)}
       />
-      {isToday ? (
+      {isToday && st > 0 ? (
         <T v="small" style={{ textAlign: 'center', marginBottom: 6 }}>
-          Streak {st} {st === 1 ? 'day' : 'days'}
+          {st} {st === 1 ? 'day' : 'days'} in a row
         </T>
       ) : null}
 
-      <Section
-        title="Habits"
-        right={
-          <Row gap={12}>
-            <T v="small">{set.habits.filter((h) => log.h[h.id]).length} of {set.habits.length}</T>
-            <LinkBtn title="Edit" onPress={() => open('Edit')} style={{ minHeight: 32 }} />
-          </Row>
-        }
-      >
+      <Section title="Habits" right={<T v="small">{set.habits.filter((h) => log.h[h.id]).length} of {set.habits.length}</T>}>
         {set.habits.length === 0 ? (
-          <Pressable onPress={() => open('Edit')} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Pressable onPress={() => open('Edit')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
             <T v="empty">No habits yet. Tap to add your first.</T>
           </Pressable>
         ) : null}
@@ -236,75 +230,96 @@ export default function Today() {
               else d.h[h.id] = true;
             });
           return (
-            <Pressable key={h.id} onPress={toggle} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
+            <Pressable key={h.id} onPress={toggle} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={h.name || 'Habit'}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
               <Tick on={on} />
-              <T style={[{ flex: 1 }, on && { color: th.mute }]}>{h.name}</T>
+              <T style={[{ flex: 1 }, on && { color: th.mute }]}>{h.name || 'Untitled habit'}</T>
               <AreaDot set={set} areaId={h.area} size={6} />
             </Pressable>
           );
         })}
       </Section>
 
-      {activeTrackers(set).length ? (
+      {trackers.length ? (
         <Card>
-          <T v="h3">Trackers</T>
-          {activeTrackers(set).map((tr) => (
+          <T v="h3">Daily targets</T>
+          {trackers.map((tr) => (
             <Tracker key={tr.id} t={tr} count={log.tr[tr.id] || 0} add={(n) => addTr(tr.id, n)} />
           ))}
         </Card>
       ) : null}
 
       {set.today.energy ? (
-      <Section title="Energy" right={<T v="small">{log.en ? `${log.en} of 10` : ''}</T>}>
-        <Row gap={3}>
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
-            const on = log.en != null && n <= log.en;
-            return (
-              <Pressable
-                key={n}
-                accessibilityLabel={`Energy ${n}`}
-                onPress={() => upd((d) => { d.en = d.en === n ? null : n; })}
-                style={{ flex: 1, height: 44, justifyContent: 'center' }}
-              >
-                <View style={{ height: 6, borderRadius: 3, backgroundColor: on ? th.rose : th.cell }} />
-              </Pressable>
-            );
-          })}
-        </Row>
-      </Section>
+        <Section title="Energy" right={<T v="small">{log.en ? `${log.en} of 10` : ''}</T>}>
+          <View
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel="Energy"
+            accessibilityValue={{ min: 0, max: 10, now: log.en || 0, text: log.en ? `${log.en} of 10` : 'Not set' }}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={(e) => upd((d) => {
+              const cur = d.en || 0;
+              const next = e.nativeEvent.actionName === 'increment' ? Math.min(10, cur + 1) : Math.max(0, cur - 1);
+              d.en = next || null;
+            })}
+            style={{ flexDirection: 'row', gap: 2 }}
+          >
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
+              const on = log.en != null && n <= log.en;
+              return (
+                <Pressable
+                  key={n}
+                  accessibilityLabel={`Energy ${n}`}
+                  onPress={() => upd((d) => { d.en = d.en === n ? null : n; })}
+                  style={{ flex: 1, height: 44, justifyContent: 'center' }}
+                >
+                  <View style={{ height: 8, borderRadius: 4, backgroundColor: on ? th.rose : th.cell }} />
+                </Pressable>
+              );
+            })}
+          </View>
+        </Section>
       ) : null}
 
-      {set.today.areas ? (
-      <Section title="Life areas">
-        {set.areas.map((a) => {
-          const col = areaColor(a.c, th);
-          return (
-            <Row key={a.id} style={{ justifyContent: 'space-between' }} gap={2}>
-              <T v="label" c={th.ink} style={{ flex: 1 }} numberOfLines={1}>{a.name}</T>
-              {[1, 2, 3, 4, 5].map((n) => {
-                const on = log.ar[a.id] === n;
-                return (
-                  <Pressable
-                    key={n}
-                    accessibilityLabel={`${a.name} ${n} of 5`}
-                    onPress={() => upd((d) => { if (d.ar[a.id] === n) delete d.ar[a.id]; else d.ar[a.id] = n; })}
-                    style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: on ? 0 : StyleSheetHair, borderColor: th.line, backgroundColor: on ? col : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ fontFamily: F.sansMed, fontSize: 12, color: on ? th.onRose : th.mute }}>{n}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </Row>
-          );
-        })}
-      </Section>
-
+      {showAreas ? (
+        <Section title="Life areas" right={<T v="small">How did each feel?</T>}>
+          {set.areas.length === 0 ? (
+            <Pressable onPress={() => open('Edit')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
+              <T v="empty">No life areas yet. Tap to choose yours.</T>
+            </Pressable>
+          ) : null}
+          {set.areas.map((a) => {
+            const col = areaColor(a.c, th);
+            return (
+              <View key={a.id} accessibilityRole="radiogroup" accessibilityLabel={a.name} style={{ gap: 2 }}>
+                <T v="label" c={th.ink} numberOfLines={1}>{a.name || 'Untitled area'}</T>
+                <Row gap={0} style={{ justifyContent: 'space-between' }}>
+                  {[1, 2, 3, 4, 5].map((n) => {
+                    const on = log.ar[a.id] === n;
+                    return (
+                      <Pressable
+                        key={n}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on }}
+                        accessibilityLabel={`${a.name} ${n} of 5`}
+                        onPress={() => upd((d) => { if (d.ar[a.id] === n) delete d.ar[a.id]; else d.ar[a.id] = n; })}
+                        style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: on ? 0 : 1, borderColor: th.line, backgroundColor: on ? col : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text allowFontScaling={false} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? '#fff' : th.mute }}>{n}</Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </Row>
+              </View>
+            );
+          })}
+        </Section>
       ) : null}
 
       {set.today.calm ? <Calm log={log} date={day} /> : null}
-      {set.today.people ? <People /> : null}
+      {set.today.people ? <People date={day} /> : null}
 
       {set.today.one ? (
         <Section title="The one thing">
@@ -320,11 +335,7 @@ export default function Today() {
         </Section>
       ) : null}
 
-      <Pressable onPress={() => open('Edit')} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 8 }}>
-        <T v="small">Choose what shows here →</T>
-      </Pressable>
+      <Btn kind="ghost" title="Customise Today" onPress={() => open('Customise')} style={{ alignSelf: 'center', marginTop: 8 }} />
     </Screen>
   );
 }
-
-const StyleSheetHair = 1;

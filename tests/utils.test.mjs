@@ -41,3 +41,30 @@ set.checkins[mon] = { mood: 4, good: 'slept well', hard: '', next: '' };
 console.log('  insights:\n   ' + U.checkinInsights(set, days).lines.join('\n   '));
 ok('checkinInsights after 2 check-ins');
 const p = { last: U.addDays(t, -8), every: 7 }; assert.equal(U.isDue(p), true); assert.equal(U.isDue({ last: t, every: 3 }), false); ok('isDue');
+
+// migrate(): life areas are the person's own list
+assert.equal(U.migrate({ word: 'x' }).areasOn, true); assert.equal(U.migrate({ word: 'x', areasOn: false }).areasOn, false); ok('areasOn defaults to true, false is kept');
+const one = U.migrate({ areas: [{ id: 'a2', name: 'Only' }], habits: [{ id: 'h1', name: 'A', area: 'a2' }, { id: 'h2', name: 'B', area: 'a1' }],
+  goals: [{ id: 'g1', title: 'G', area: 'a5', cur: -3, target: 0 }, { id: 'g2', title: 'H', area: 'a2', cur: 2, target: -1 }] });
+assert.equal(one.areas.length, 1); assert.deepEqual([one.areas[0].id, one.areas[0].name], ['a2', 'Only']); ok('one saved area stays one area (no position-based matching)');
+assert.deepEqual(U.migrate({ areas: [] }).areas, []); ok('empty area list kept empty');
+const many = U.migrate({ areas: Array.from({ length: 10 }, (_, i) => ({ id: `a${i % 9}`, name: `Area ${i}`, c: i })) });
+assert.equal(many.areas.length, 8); assert.equal(new Set(many.areas.map((a) => a.id)).size, 8); assert.equal(many.areas[0].name, 'Area 0'); ok('areas capped at 8, duplicate ids dropped, order kept');
+assert.equal(U.migrate({ word: 'x' }).areas.length, 5); ok('no saved list gets the five presets');
+assert.deepEqual(one.habits.map((h) => h.area), ['a2', '']); assert.deepEqual(one.goals.map((g) => g.area), ['', 'a2']); ok('habit/goal area becomes \'\' when its area is gone');
+assert.deepEqual(one.goals.map((g) => g.target), [1, 1]); assert.deepEqual(one.goals.map((g) => g.cur), [0, 2]); ok('goal target <= 0 becomes 1, cur >= 0');
+const ck = U.migrate({ checkins: { '2027-03-01': { mood: 4, good: 'walks', hard: 7, next: null }, '2027-03-08': { mood: 9 }, '2027-03-15': { mood: 2.5 }, 'nope': { mood: 3 }, '2027-02-30': { mood: 3 }, '2027-03-22': 'x' } }).checkins;
+assert.deepEqual(Object.keys(ck).sort(), ['2027-03-01', '2027-03-08', '2027-03-15']);
+assert.deepEqual(ck['2027-03-01'], { mood: 4, good: 'walks', hard: '', next: '' }); assert.equal(ck['2027-03-08'].mood, 0); assert.equal(ck['2027-03-15'].mood, 0); ok('check-ins sanitised: mood 0-5 integer, texts strings, bad keys dropped');
+const future = U.addDays(U.today(), 3); const past = U.addDays(U.today(), -10);
+const ppl = U.migrate({ people: [{ id: 'p1', name: 'Mum', every: 7, last: future, prev: past }, { id: 'p2', name: 'Dad', every: 5, last: past }] }).people;
+assert.equal(ppl[0].last, null); assert.equal(ppl[0].prev, past); assert.equal(ppl[1].last, past); assert.equal(ppl[1].every, 7); ok('people: last in the future becomes null, prev kept, odd intervals become 7');
+
+// norm(): day logs
+const n2 = U.norm({ tr: { water: '3', steps: 'abc', reading: -2 }, en: 11 }, '2027-01-05');
+assert.deepEqual(n2.tr, { water: 3, steps: 0, reading: 0 }); assert.equal(n2.en, null);
+assert.equal(U.norm({ en: 0 }, '2027-01-05').en, null); assert.equal(U.norm({ en: 10 }, '2027-01-05').en, 10); assert.equal(U.norm({ en: 5.5 }, '2027-01-05').en, null); ok('norm(): tracker text becomes numbers, energy outside 1-10 becomes null');
+
+assert.equal(U.thousands(2.5), '2.5'); assert.equal(U.thousands(12500), '12,500'); ok('thousands keeps decimals');
+const ty = Number(U.today().slice(0, 4));
+assert(!/\d{4}$/.test(U.fmtDay(`${ty}-03-02`))); assert(U.fmtDay(`${ty - 1}-03-02`).endsWith(` ${ty - 1}`)); assert(U.fmtDay(`${ty + 1}-03-02`).endsWith(` ${ty + 1}`)); ok('fmtDay adds the year only for other years');

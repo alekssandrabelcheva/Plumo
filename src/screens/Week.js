@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
-import { areaColor, F, mix, useTheme } from '../theme';
+import { areaColor, areaColorOf, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { Bars, Card, DateNav, Dot, Input, LinkBtn, Locked, MedalRow, Ring, Row, Screen, T } from '../components';
 import { useBilling } from '../billing';
@@ -53,14 +53,13 @@ function HabitWeek({ dates }) {
   const t = today();
   if (!set.habits.length) return <T v="empty">No habits yet.</T>;
   return set.habits.map((h) => {
-    const a = set.areas.find((x) => x.id === h.area) || set.areas[0];
-    const col = areaColor(a.c, th);
+    const col = areaColorOf(set, h.area, th);
     const n = dates.filter((d) => getDay(days, d).h[h.id]).length;
     return (
       <View key={h.id} style={{ gap: 4 }}>
         <Row>
           <T style={{ flex: 1 }} numberOfLines={1}>{h.name}</T>
-          <T v="small">{n}/7 · {streak(days, h.id)} day streak</T>
+          <T v="small">{n}/7{streak(days, h.id) > 1 ? ` · ${streak(days, h.id)} days in a row` : ''}</T>
         </Row>
         <Row style={{ justifyContent: 'space-between' }} gap={0}>
           {dates.map((d, i) => {
@@ -187,29 +186,31 @@ function Checkin({ mon }) {
         <T v="empty">This week hasn't happened yet.</T>
       ) : (
         <>
-          <Row gap={0} style={{ justifyContent: 'space-between' }}>
+          <Row gap={6} style={{ justifyContent: 'space-between' }} accessibilityRole="radiogroup">
             {MOODS.map((m, i) => {
               const on = c.mood === i + 1;
               return (
-                <Pressable key={m} onPress={() => edit('mood', on ? 0 : i + 1)} style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1.5, borderBottomColor: on ? th.rose : 'transparent' }}>
-                  <Text numberOfLines={1} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? th.ink : th.mute }}>{m}</Text>
+                <Pressable key={m} onPress={() => edit('mood', on ? 0 : i + 1)} accessibilityRole="radio" accessibilityState={{ selected: on }}
+                  style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: on ? th.fill : th.line, backgroundColor: on ? th.fill : 'transparent' }}>
+                  <Text numberOfLines={1} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? th.onRose : th.mute }}>{m}</Text>
                 </Pressable>
               );
             })}
           </Row>
+          <T v="small">If you use a coach, it can read your check-in to help with your week.</T>
           <Input placeholder="What went well?" value={c.good} onChangeText={(v) => edit('good', v)} />
           <Input placeholder="What was hard?" value={c.hard} onChangeText={(v) => edit('hard', v)} />
           <Input placeholder="One focus for next week" value={c.next} onChangeText={(v) => edit('next', v)} />
         </>
       )}
       {!premium ? (
-        <Locked text="Premium turns your check-ins into insights: mood trends, habit changes and what your best weeks had in common." reason="Let your weeks talk: insights from every check-in." />
+        <Locked text="Premium turns your weekly check-ins into insights: mood trends, habit changes and what your best week looked like." reason="Let your weeks talk: insights from every check-in." />
       ) : (
       <View style={{ gap: 6, paddingTop: 4 }}>
         {ins.lines.length ? (
           ins.lines.map((l, i) => <T key={i} v="label" c={th.ink}>{l}</T>)
         ) : (
-          <T v="small">Your weeks start to talk after 2 check-ins ({Math.min(ins.count, 2)} of 2).</T>
+          <T v="small">Insights appear after your second weekly check-in ({Math.min(ins.count, 2)} of 2 so far).</T>
         )}
         <LinkBtn title="Talk it through with the Week coach →" onPress={() => { setCoach('week'); open('Coaches'); }} />
       </View>
@@ -234,7 +235,8 @@ export default function Week() {
       <DateNav
         label={fmtWeek(week)}
         onPrev={() => setWeek(addDays(week, -7))}
-        onNext={() => setWeek(addDays(week, 7))}
+        unit="week"
+        onNext={week < monday() ? () => setWeek(addDays(week, 7)) : null}
         backLabel="This week"
         onBack={week === thisMon ? null : () => setWeek(thisMon)}
       />
@@ -245,7 +247,7 @@ export default function Week() {
           <View style={{ flex: 1, gap: 2 }}>
             <T v="h3">{mood(rate(ws))}</T>
             <T v="small">
-              {ws.done} of {ws.total} check-ins{ws.best >= 0 ? ` · best day ${DAY_SHORT[ws.best]}` : ''}
+              {ws.total ? `${ws.done} of ${ws.total} habits ticked` : 'No habits to tick yet'}{ws.best >= 0 ? ` · best day ${DAY_SHORT[ws.best]}` : ''}
             </T>
           </View>
         </Row>
@@ -267,12 +269,12 @@ export default function Week() {
           <Card>
             <Row style={{ justifyContent: 'space-between' }}>
               <T v="h3">Energy</T>
-              <T v="small">{ens.length ? `Average ${Math.round(avg * 10)}%` : ''}</T>
+              <T v="small">{ens.length ? `Average ${Math.round(avg * 10) / 10} of 10` : ''}</T>
             </Row>
             <Bars values={logs.map((l) => (l.en || 0) / 10)} labels={DAY_SHORT.map((d) => d[0])} highlight={dates.indexOf(today())} height={60} />
           </Card>
 
-          {set.today.areas || logs.some((l) => Object.keys(l.ar).length) ? (
+          {set.areasOn !== false && set.areas.length && (set.today.areas || logs.some((l) => Object.keys(l.ar).length)) ? (
             <Card>
               <T v="h3">Life areas</T>
               <AreaChart set={set} logs={logs} />
@@ -293,7 +295,7 @@ export default function Week() {
 
       <Card>
         <T v="h3">{set.year} in weeks</T>
-        {premium ? <YearGrid /> : <Locked text="All 53 weeks of your year at a glance." reason="See your whole year, week by week." />}
+        {premium ? <YearGrid /> : <Locked text="Every week of your year at a glance." reason="See your whole year, week by week." />}
       </Card>
 
     </Screen>

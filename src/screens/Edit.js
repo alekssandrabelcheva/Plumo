@@ -1,31 +1,33 @@
 import React, { useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { areaColor, F, useTheme } from '../theme';
-import { useNav, useStore } from '../store';
+import { useNav } from '../store';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import { HABIT_IDEAS } from '../suggestions';
-import { Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, NumberField, Row, Screen, SwitchRow, T } from '../components';
-import { nid, thousands, TODAY_SECTIONS } from '../utils';
+import { AreasEditor, Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, Row, SwitchRow, T } from '../components';
+import { SheetPage, useDraft } from '../sheet';
+import { MAX_AREAS, nextAreaColor, nid, thousands } from '../utils';
 
-// Five small colour dots to pick a life area; the chosen one gets a ring.
+// Small colour dots to pick a life area; the chosen one gets a ring, tap it again for none.
 function AreaDots({ set, value, onChange }) {
   const th = useTheme();
-  const cur = set.areas.find((a) => a.id === value) || set.areas[0];
+  if (!set.areasOn || !set.areas.length) return null;
+  const cur = set.areas.find((a) => a.id === value);
   return (
-    <Row gap={0}>
+    <Row gap={0} style={{ flexWrap: 'wrap' }}>
       {set.areas.map((a) => {
         const on = a.id === value;
         return (
-          <Pressable key={a.id} onPress={() => onChange(a.id)} accessibilityLabel={`Life area ${a.name}`} accessibilityState={{ selected: on }}
-            style={{ width: 34, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: on ? 1.5 : 0, borderColor: th.ink, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable key={a.id} onPress={() => onChange(on ? '' : a.id)} accessibilityRole="radio" accessibilityLabel={`Life area ${a.name || 'untitled'}`} accessibilityState={{ selected: on }}
+            style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: on ? 1.5 : 0, borderColor: th.ink, alignItems: 'center', justifyContent: 'center' }}>
               <Dot color={areaColor(a.c, th)} size={on ? 12 : 10} />
             </View>
           </Pressable>
         );
       })}
-      <T v="small" style={{ marginLeft: 6, flexShrink: 1 }} numberOfLines={1}>{cur.name}</T>
+      <T v="small" style={{ marginLeft: 4, flexShrink: 1 }} numberOfLines={1}>{cur ? cur.name : 'No area'}</T>
     </Row>
   );
 }
@@ -42,77 +44,113 @@ function Section({ title, sub, children }) {
   );
 }
 
+// A simple list editor for calm moments and people: rename, remove, add.
+function ListRows({ items, field, placeholder, onRename, onRemove, removedLabel }) {
+  const th = useTheme();
+  return items.map((it) => (
+    <Row key={it.id} gap={4} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line }}>
+      <Input style={{ flex: 1, minWidth: 0, borderBottomWidth: 0 }} value={it[field]} placeholder={placeholder} accessibilityLabel={placeholder} onChangeText={(v) => onRename(it.id, v)} />
+      <RemoveBtn compact label="×" name={it[field]} onPress={() => onRemove(it, removedLabel(it))} />
+    </Row>
+  ));
+}
+
 export default function Edit() {
   const th = useTheme();
-  const { set, updateSet, remove } = useStore();
+  const d = useDraft();
+  const s = d.draft;
   const { premium } = useBilling();
-  const { setTab, setWelcomeAgain } = useNav();
+  const { open, setTab, setWelcomeAgain } = useNav();
   const [hName, setHName] = useState('');
-  const [hArea, setHArea] = useState(set.areas[1].id);
+  const [hArea, setHArea] = useState('');
   const [gTitle, setGTitle] = useState('');
   const [gTarget, setGTarget] = useState('');
   const [gUnit, setGUnit] = useState('');
-  const habitsFull = !premium && set.habits.length >= FREE.habits;
-  const goalsFull = !premium && set.goals.length >= FREE.goals;
+  const [calmTxt, setCalmTxt] = useState('');
+  const [person, setPerson] = useState('');
+  const [every, setEvery] = useState(7);
+  const realGoals = s.sample ? 0 : s.goals.length;
+  const habitsFull = !premium && s.habits.length >= FREE.habits;
+  const goalsFull = !premium && realGoals >= FREE.goals;
   const gT = parseFloat(String(gTarget).replace(',', '.'));
 
-  const editHabit = (id, fn) => updateSet((s) => { const h = s.habits.find((x) => x.id === id); if (h) fn(h); });
-  const editGoal = (id, fn) => updateSet((s) => { const g = s.goals.find((x) => x.id === id); if (g) fn(g); });
+  // Leaving for another page keeps what was changed here.
+  const go = (fn) => {
+    if (d.dirty || pending) d.save(undefined, pending || undefined);
+    fn();
+  };
+  const editIn = (list, id, fn) => d.edit((x) => { const it = x[list].find((q) => q.id === id); if (it) fn(it); });
   const addHabit = (name = hName, area = hArea) => {
     const n = name.trim();
     if (!n || habitsFull) return;
-    updateSet((s) => { s.habits.push({ id: nid('h'), name: n, area }); });
+    d.edit((x) => { x.habits.push({ id: nid('h'), name: n, area: x.areas.some((a) => a.id === area) ? area : '' }); });
     setHName('');
   };
   const addGoal = () => {
     if (!gTitle.trim() || !(gT > 0) || goalsFull) return;
-    updateSet((s) => {
-      if (s.sample) { s.goals = []; s.sample = false; }
-      s.goals.push({ id: nid('g'), title: gTitle.trim(), area: set.areas[0].id, cur: 0, target: gT, unit: gUnit.trim(), due: `${set.year}-12-31`, ms: [] });
+    d.edit((x) => {
+      if (x.sample) { x.goals = []; x.sample = false; }
+      x.goals.push({ id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: `${x.year}-12-31`, ms: [] });
     });
     setGTitle(''); setGTarget(''); setGUnit('');
   };
-  const unused = HABIT_IDEAS.filter((i) => !set.habits.some((h) => h.name === i.name)).slice(0, 4);
+  const addCalm = () => {
+    const v = calmTxt.trim();
+    if (!v) return;
+    d.edit((x) => { x.calm.push({ id: nid('c'), t: v }); });
+    setCalmTxt('');
+  };
+  const addPerson = () => {
+    const n = person.trim();
+    if (!n) return;
+    d.edit((x) => { x.people.push({ id: nid('p'), name: n, every, last: null }); });
+    setPerson('');
+    setEvery(7);
+  };
+  // Typed into an "add" field but not added yet: Save adds it too.
+  const typed = [hName.trim(), calmTxt.trim(), person.trim(), gTitle.trim() && gT > 0 ? gTitle.trim() : ''].some(Boolean);
+  const pending = typed
+    ? (x) => {
+        if (hName.trim() && (premium || x.habits.length < FREE.habits)) x.habits.push({ id: nid('h'), name: hName.trim(), area: x.areas.some((a) => a.id === hArea) ? hArea : '' });
+        if (calmTxt.trim()) x.calm.push({ id: nid('c'), t: calmTxt.trim() });
+        if (person.trim()) x.people.push({ id: nid('p'), name: person.trim(), every, last: null });
+        if (gTitle.trim() && gT > 0) {
+          if (x.sample) { x.goals = []; x.sample = false; }
+          if (premium || x.goals.length < FREE.goals) x.goals.push({ id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: `${x.year}-12-31`, ms: [] });
+        }
+      }
+    : null;
+  const unused = HABIT_IDEAS.filter((i) => !s.habits.some((h) => h.name === i.name)).slice(0, 4);
 
   return (
-    <Screen>
-      <View style={{ gap: 6, paddingBottom: 18 }}>
-        <T v="hero">Edit your plan</T>
-        <T mute>Choose what’s on your Today page, add or remove habits and goals, and set your daily targets.</T>
-      </View>
-
-      <Section title="Your Today page" sub="Keep it light: turn on only what helps.">
-        <View>
-          {TODAY_SECTIONS.map((x) => (
-            <SwitchRow key={x.id} label={x.name} sub={x.sub} value={!!set.today[x.id]} onValueChange={(v) => updateSet((s) => { s.today[x.id] = v; })} />
-          ))}
+    <SheetPage title="Edit your plan" d={d} pending={pending}>
+      <Pressable onPress={() => go(() => open('Customise'))} accessibilityRole="button" style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: th.line }}>
+        <View style={{ flex: 1 }}>
+          <T v="med">Customise Today</T>
+          <T v="small">Choose what shows on your Today page and your daily targets.</T>
         </View>
-      </Section>
+        <Text style={{ fontFamily: F.sans, fontSize: 20, color: th.mute }}>›</Text>
+      </Pressable>
 
-      <Section title="Habits" sub={premium ? 'As many as you like.' : `${set.habits.length} of ${FREE.habits} on the free plan.`}>
-        {set.habits.length === 0 ? <T v="empty">No habits yet.</T> : null}
-        {set.habits.map((h) => (
-          <View key={h.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: 6 }}>
+      <Section title="Habits" sub={premium ? 'As many as you like.' : `${s.habits.length} of ${FREE.habits} on the free plan.`}>
+        {s.habits.length === 0 ? <T v="empty">No habits yet.</T> : null}
+        {s.habits.map((h) => (
+          <View key={h.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: 4 }}>
             <Row gap={4}>
-              <Input
-                style={{ flex: 1, minWidth: 0, borderBottomWidth: 0 }}
-                value={h.name}
-                accessibilityLabel="Habit name"
-                onChangeText={(v) => editHabit(h.id, (x) => (x.name = v))}
-              />
-              <RemoveBtn compact label="×" name={h.name} onPress={() => remove(`“${h.name || 'Habit'}” removed`, (s) => { s.habits = s.habits.filter((x) => x.id !== h.id); })} />
+              <Input style={{ flex: 1, minWidth: 0, borderBottomWidth: 0 }} value={h.name} placeholder="Habit name" accessibilityLabel="Habit name" onChangeText={(v) => editIn('habits', h.id, (x) => (x.name = v))} />
+              <RemoveBtn compact label="×" name={h.name} onPress={() => d.drop(`“${h.name || 'Habit'}” will be removed`, (x) => { x.habits = x.habits.filter((q) => q.id !== h.id); })} />
             </Row>
-            <AreaDots set={set} value={h.area} onChange={(a) => editHabit(h.id, (x) => (x.area = a))} />
+            <AreaDots set={s} value={h.area} onChange={(a) => editIn('habits', h.id, (x) => (x.area = a))} />
           </View>
         ))}
         {habitsFull ? (
           <Locked text={`The free plan has room for ${FREE.habits} habits. Remove one, or go Premium for more.`} reason="Track as many habits as you like with Premium." />
         ) : (
           <View style={{ gap: 8 }}>
-            <Input placeholder="New habit…" value={hName} onChangeText={setHName} onSubmitEditing={() => addHabit()} returnKeyType="done" />
+            <Input placeholder="New habit…" value={hName} onChangeText={setHName} onSubmitEditing={() => addHabit()} returnKeyType="done" blurOnSubmit={false} />
             {hName.trim() ? (
-              <Row style={{ justifyContent: 'space-between' }}>
-                <AreaDots set={set} value={hArea} onChange={setHArea} />
+              <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <AreaDots set={s} value={hArea} onChange={setHArea} />
                 <Btn small kind="primary" title="Add" onPress={() => addHabit()} />
               </Row>
             ) : unused.length ? (
@@ -126,16 +164,16 @@ export default function Edit() {
         )}
       </Section>
 
-      <Section title="Goals" sub={premium ? 'As many as you like.' : `${set.goals.length} of ${FREE.goals} on the free plan.`}>
-        {set.sample && set.goals.length ? <T v="small">These are examples. Adding your own goal clears them.</T> : null}
-        {set.goals.map((g) => (
-          <View key={g.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: 6 }}>
+      <Section title="Goals" sub={premium ? 'As many as you like.' : `${realGoals} of ${FREE.goals} on the free plan.`}>
+        {s.sample && s.goals.length ? <T v="small">These are examples. Adding your own goal replaces them.</T> : null}
+        {s.goals.map((g) => (
+          <View key={g.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: 4 }}>
             <Row gap={4}>
-              <Input style={{ flex: 1, minWidth: 0, borderBottomWidth: 0 }} value={g.title} accessibilityLabel="Goal title" onChangeText={(v) => editGoal(g.id, (x) => (x.title = v))} />
-              <RemoveBtn compact label="×" name={g.title} onPress={() => remove(`“${g.title || 'Goal'}” removed`, (s) => { s.goals = s.goals.filter((x) => x.id !== g.id); })} />
+              <Input style={{ flex: 1, minWidth: 0, borderBottomWidth: 0 }} value={g.title} placeholder="Goal" accessibilityLabel="Goal title" onChangeText={(v) => editIn('goals', g.id, (x) => (x.title = v))} />
+              <RemoveBtn compact label="×" name={g.title} onPress={() => d.drop(`“${g.title || 'Goal'}” will be removed`, (x) => { x.goals = x.goals.filter((q) => q.id !== g.id); })} />
             </Row>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <AreaDots set={set} value={g.area} onChange={(a) => editGoal(g.id, (x) => (x.area = a))} />
+            <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <AreaDots set={s} value={g.area} onChange={(a) => editIn('goals', g.id, (x) => (x.area = a))} />
               <T v="small">{thousands(g.target)} {g.unit}</T>
             </Row>
           </View>
@@ -147,55 +185,67 @@ export default function Edit() {
             <Input placeholder="New goal…" value={gTitle} onChangeText={setGTitle} />
             {gTitle.trim() ? (
               <Row gap={12}>
-                <Input style={{ flex: 1 }} placeholder="Target" value={gTarget} onChangeText={setGTarget} keyboardType="decimal-pad" />
-                <Input style={{ flex: 1 }} placeholder="Unit" value={gUnit} onChangeText={setGUnit} />
+                <Input style={{ flex: 1, minWidth: 0 }} placeholder="Target" value={gTarget} onChangeText={setGTarget} keyboardType="decimal-pad" />
+                <Input style={{ flex: 1, minWidth: 0 }} placeholder="Unit" value={gUnit} onChangeText={setGUnit} />
                 <Btn small kind="primary" title="Add" onPress={addGoal} disabled={!(gT > 0)} />
               </Row>
             ) : null}
           </View>
         )}
-        <LinkBtn title="Progress, milestones and due dates are on Goals →" onPress={() => setTab('Goals')} color={th.mute} />
+        <LinkBtn title="Progress, milestones and due dates are on Goals →" onPress={() => go(() => setTab('Goals'))} color={th.mute} />
       </Section>
 
-      <Section title="Daily targets" sub="Switch off any you don’t want on Today.">
-        {set.trackers.map((tr) => (
-          <Row key={tr.id} gap={12} style={{ justifyContent: 'space-between' }}>
-            <Switch
-              value={tr.on !== false}
-              onValueChange={(v) => updateSet((s) => { const x = s.trackers.find((q) => q.id === tr.id); if (x) x.on = v; })}
-              accessibilityLabel={`Show ${tr.name} on Today`}
-              trackColor={{ false: th.cell, true: th.rose }}
-              thumbColor={th.bg}
-              activeThumbColor={th.bg}
-            />
-            <View style={{ flex: 1, opacity: tr.on === false ? 0.45 : 1 }}>
-              <T>{tr.name}</T>
-              <T v="small">{tr.on === false ? 'Hidden from Today' : `${tr.unit} a day${tr.id === 'water' ? ` · ${thousands(tr.goal * tr.litresPer * 1000)} ml` : ''}`}</T>
-            </View>
-            {tr.on === false ? null : <NumberField
-              value={tr.goal}
-              min={1}
-              style={{ width: 90 }}
-              accessibilityLabel={`${tr.name} goal`}
-              onChange={(v) => updateSet((s) => { const x = s.trackers.find((q) => q.id === tr.id); if (x) x.goal = Math.max(1, Math.round(v)); })}
-            />}
-          </Row>
+      <Section title="Calm mind" sub={s.today.calm ? 'Small moments of calm to tick off on Today.' : 'Turned off on Today. Switch it on in Customise Today.'}>
+        <ListRows items={s.calm} field="t" placeholder="Calm moment" removedLabel={() => 'Calm moment will be removed'}
+          onRename={(id, v) => editIn('calm', id, (x) => (x.t = v))}
+          onRemove={(it, label) => d.drop(label, (x) => { x.calm = x.calm.filter((q) => q.id !== it.id); })} />
+        <Input placeholder="Add a calm moment…" value={calmTxt} onChangeText={setCalmTxt} onSubmitEditing={addCalm} returnKeyType="done" blurOnSubmit={false} />
+      </Section>
+
+      <Section title="People I love" sub={s.today.people ? 'A nudge on Today when it’s been a while.' : 'Turned off on Today. Switch it on in Customise Today.'}>
+        {s.people.length === 0 ? <T v="empty">Who do you want to stay close to?</T> : null}
+        {s.people.map((p) => (
+          <View key={p.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: 4 }}>
+            <Row gap={4}>
+              <Input style={{ flex: 1, minWidth: 0, borderBottomWidth: 0 }} value={p.name} placeholder="Name" accessibilityLabel="Name" onChangeText={(v) => editIn('people', p.id, (x) => (x.name = v))} />
+              <RemoveBtn compact label="×" name={p.name} onPress={() => d.drop(`${p.name || 'Person'} will be removed`, (x) => { x.people = x.people.filter((q) => q.id !== p.id); })} />
+            </Row>
+            <Row gap={8} style={{ flexWrap: 'wrap' }}>
+              {[3, 7, 14, 30].map((n) => (
+                <Chip key={n} label={`every ${n} days`} active={p.every === n} onPress={() => editIn('people', p.id, (x) => (x.every = n))} />
+              ))}
+            </Row>
+          </View>
         ))}
-      </Section>
-
-      <Section title="Life areas" sub="Rename them to fit your life.">
-        {set.areas.map((a) => (
-          <Row key={a.id} gap={10}>
-            <Dot color={areaColor(a.c, th)} size={8} />
-            <Input style={{ flex: 1 }} value={a.name} accessibilityLabel="Life area name" onChangeText={(v) => updateSet((s) => { const x = s.areas.find((q) => q.id === a.id); if (x) x.name = v; })} />
+        <Input placeholder="Add someone…" value={person} onChangeText={setPerson} onSubmitEditing={addPerson} returnKeyType="done" blurOnSubmit={false} />
+        {person.trim() ? (
+          <Row style={{ flexWrap: 'wrap' }} gap={8}>
+            {[3, 7, 14, 30].map((n) => (
+              <Chip key={n} label={`every ${n} days`} active={every === n} onPress={() => setEvery(n)} />
+            ))}
+            <Btn small title="Add" onPress={addPerson} />
           </Row>
-        ))}
+        ) : null}
       </Section>
 
-      <Card>
-        <Text style={{ fontFamily: F.sans, fontSize: 14, color: th.mute }}>Want to start fresh with suggestions?</Text>
-        <Btn title="Run the welcome setup again" onPress={() => setWelcomeAgain(true)} style={{ alignSelf: 'flex-start' }} />
-      </Card>
-    </Screen>
+      <Section title="Life areas" sub="The parts of your life your habits and goals belong to. Use the ideas, make your own, or go without.">
+        <SwitchRow label="Use life areas" sub={s.areasOn ? 'Colour-code habits and goals by area.' : 'No areas anywhere in the app. Your list is kept if you turn this back on.'} value={!!s.areasOn} onValueChange={(v) => d.edit((x) => { x.areasOn = v; })} />
+        {s.areasOn ? (
+          <AreasEditor
+            areas={s.areas}
+            onRename={(id, v) => editIn('areas', id, (x) => (x.name = v))}
+            onAdd={(n) => d.edit((x) => { x.areas.push({ id: nid('a'), name: n, c: nextAreaColor(x.areas) }); })}
+            onRemove={(a) => d.drop(`“${a.name || 'Life area'}” will be removed`, (x) => {
+              x.areas = x.areas.filter((q) => q.id !== a.id);
+              x.habits.forEach((h) => { if (h.area === a.id) h.area = ''; });
+              x.goals.forEach((g) => { if (g.area === a.id) g.area = ''; });
+            })}
+          />
+        ) : null}
+        {s.areasOn ? <T v="small">{s.areas.length} of {MAX_AREAS}</T> : null}
+      </Section>
+
+      <LinkBtn title="Start over with the welcome setup" onPress={() => go(() => setWelcomeAgain(true))} color={th.mute} style={{ alignSelf: 'center', marginTop: 4 }} />
+    </SheetPage>
   );
 }

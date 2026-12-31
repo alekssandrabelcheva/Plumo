@@ -3,25 +3,37 @@
 Browser tests drive the web build with Playwright (Chromium).
 
 1. `npx expo export --platform web --output-dir /tmp/plumo-web`
-2. `python3 -m http.server 8090 --directory /tmp/plumo-web` (the tests expect port 8090)
-3. `node tests/e2e/<name>.js /tmp/shots` (the argument is a folder for screenshots)
+2. `python3 -m http.server 8090 --directory /tmp/plumo-web`
+3. `node tests/e2e/<name>.js /tmp/shots` (the argument is a folder for screenshots), or all of them:
+   `tests/e2e/run-all.sh /tmp/shots` (prints pass/FAIL per test, logs in the same folder)
+
+The base URL comes from `PLUMO_URL` (default `http://localhost:8090/`), e.g. `PLUMO_URL=http://localhost:8091/ tests/e2e/run-all.sh`.
+Each test exits non-zero on a failed check or on any console error, and saves `<name>-fail.png` on failure.
+`DEBUG=1` prints the stack. Lines starting with `KNOWN BUG` point at app bugs the test tolerates for now.
 
 | Test | Covers |
 | --- | --- |
-| `acct.js` | Sign-up, validation, free limits, paywall, preview purchase, account page, sign out/in, delete account |
-| `welcome.js` | Welcome setup, Edit page, rerun setup |
-| `interact2.js` | Today, Week, Goals interactions on a Premium preview account |
+| `acct.js` | Sign-up, validation, header Edit button, free limits (example goals don't count), paywall, preview purchase, Close goes back, account page, sign out → sign in view, delete account wipes settings and days |
+| `welcome.js` | Welcome setup (word, life areas, habits, goals, Your Today page, done; no per-step Skip), Edit draft + Save, rerun setup → Cancel |
+| `today.js` | Light Today page for new accounts, Today page setup step, section order, tick-only calm mind, streak line only when > 0, the one thing saved, no future days |
+| `customise.js` | Customise Today: Close/Done, Save/“Today page updated”/Undo, Cancel → Discard, extras and daily-target switches and goals, Today reflects them, Life areas switch blocked when areas are off, Close back to Edit |
+| `edit.js` | Edit your plan as a draft: Done, Save changes, Cancel → Keep editing / Discard, typed-but-not-added text is saved, example goals replaced, calm moments and people (every N days), Customise row keeps changes, Close goes back |
+| `areas.js` | Life areas: rename, remove (+ footer Undo), add own, ideas, max 8, duplicates ignored; turned off → no dots, rating or visions; back on keeps the list; welcome “I’d rather not use life areas” |
+| `remove.js` | Remove in Edit (draft, footer Undo, 6 s note, saved bar Undo), milestone/goal remove + Undo bar, no people add/remove on Today |
+| `reading.js` | Reading target on only when a reading habit or goal is chosen; switched on in Customise Today |
+| `interact2.js` | Old `{set,days}` data opens and is split into per-year keys; Today trackers/energy/areas/calm/people (+undo); Week → Edit → Customise; check-ins; Goals |
+| `storage.js` | Per-year days keys, unchanged years not rewritten, unreadable settings or year → error screen, Try again, never overwritten |
 | `review.js` | December pop-up, snooze, year review, rollover to the next year (`node review.js <dir> free` for the free plan) |
-| `remove.js` | One-tap remove and Undo |
-| `today.js` | Light Today page for new accounts, section switches in setup and Edit, the one thing saved |
-| `reading.js` | Reading target shown only when a reading habit or goal is chosen; on/off switch in Edit |
+
+`tests/e2e/lib.js` holds the shared helpers (seed a signed-in preview account, read settings + all year keys, etc.).
 
 Unit tests: `cp src/utils.js tests/utils-copy.mjs && TZ=Europe/Athens node tests/utils.test.mjs`
 
 `tests/e2e/mock-all.js` stands in for Supabase, RevenueCat and Anthropic on port 8799 to test the server without real keys.
 
-Tips: type with click + `keyboard.type` (not `fill`), wait ~600 ms before reading storage (saves are delayed 400 ms),
-use `page.clock.install` to test December.
+Tips: type with click + `keyboard.type` (not `fill`), wait ~700 ms before reading storage (saves are delayed 400 ms),
+use `page.clock.install` to test December. Days live in `plumo.days.<uid>.<year>`, not in `plumo.data.<uid>`.
+On web the Undo bar lasts 20 s, not 6 s (React Native Web always reports a screen reader).
 
 Other scripts: `scripts/build-preview.sh` (hosted preview build), `scripts/marketing-screenshots.js` (retakes the
 marketing screenshots as PNG into `marketing/img/`; convert to WebP afterwards).

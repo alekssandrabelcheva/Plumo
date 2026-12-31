@@ -3,6 +3,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, V
 import Svg, { Circle, Path } from 'react-native-svg';
 import { areaColor, F, mix, useTheme } from './theme';
 import { useNav } from './store';
+import { AREA_PRESETS, MAX_AREAS } from './utils';
 
 // ---------- Layout ----------
 
@@ -33,8 +34,8 @@ export function Card({ children, onPress, style }) {
   );
 }
 
-export function Row({ children, style, gap = 10 }) {
-  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>;
+export function Row({ children, style, gap = 10, ...rest }) {
+  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]} {...rest}>{children}</View>;
 }
 
 // ---------- Text ----------
@@ -100,10 +101,16 @@ export function NumberField({ value, onChange, style, min = 0, ...rest }) {
       setText(String(v));
     } else setText(String(value ?? ''));
   };
+  // Valid numbers count straight away, so tapping Save right after typing keeps them.
+  const change = (t) => {
+    setText(t);
+    const n = parseFloat(String(t).replace(',', '.'));
+    if (isFinite(n) && n >= min) onChange(n);
+  };
   return (
     <Input
       value={text}
-      onChangeText={setText}
+      onChangeText={change}
       onFocus={() => (focused.current = true)}
       onBlur={save}
       onSubmitEditing={save}
@@ -211,8 +218,8 @@ export function Dot({ color, size = 10 }) {
 
 export function AreaDot({ set, areaId, size }) {
   const th = useTheme();
-  const a = set.areas.find((x) => x.id === areaId) || set.areas[0];
-  return <Dot color={areaColor(a.c, th)} size={size} />;
+  const a = set.areasOn === false ? null : set.areas.find((x) => x.id === areaId);
+  return a ? <Dot color={areaColor(a.c, th)} size={size} /> : null;
 }
 
 // ---------- Charts ----------
@@ -366,6 +373,49 @@ export function DateNav({ label, onPrev, onNext, backLabel, onBack, unit = 'day'
 }
 
 // Two-tap remove. Resets after 3 s. Never uses Alert.
+// The person's own life areas: rename, remove, add from ideas or write their own.
+export function AreasEditor({ areas, onRename, onRemove, onAdd }) {
+  const th = useTheme();
+  const [name, setName] = useState('');
+  const full = areas.length >= MAX_AREAS;
+  const ideas = AREA_PRESETS.filter((p) => !areas.some((a) => a.name.trim().toLowerCase() === p.toLowerCase()));
+  const add = (n) => {
+    const v = n.trim();
+    if (!v || full || areas.some((a) => a.name.trim().toLowerCase() === v.toLowerCase())) return;
+    onAdd(v);
+    setName('');
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      {areas.length === 0 ? <T v="empty">No life areas yet. Pick some below or write your own.</T> : null}
+      {areas.map((a) => (
+        <Row key={a.id} gap={10}>
+          <Dot color={areaColor(a.c, th)} size={8} />
+          <Input style={{ flex: 1, minWidth: 0 }} value={a.name} placeholder="Life area" accessibilityLabel="Life area name" onChangeText={(v) => onRename(a.id, v)} />
+          <RemoveBtn compact label="×" name={a.name || 'life area'} onPress={() => onRemove(a)} />
+        </Row>
+      ))}
+      {full ? (
+        <T v="small">That’s {MAX_AREAS}, the most you can have. Remove one to add another.</T>
+      ) : (
+        <View style={{ gap: 10 }}>
+          <Row gap={10}>
+            <Input style={{ flex: 1, minWidth: 0 }} placeholder="Your own life area…" value={name} onChangeText={setName} onSubmitEditing={() => add(name)} returnKeyType="done" />
+            {name.trim() ? <Btn small kind="primary" title="Add" onPress={() => add(name)} /> : null}
+          </Row>
+          {ideas.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {ideas.map((p) => (
+                <Chip key={p} label={`+ ${p}`} onPress={() => add(p)} />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      )}
+    </View>
+  );
+}
+
 // A labelled on/off switch, used for the optional parts of the app.
 export function SwitchRow({ label, sub, value, onValueChange }) {
   const th = useTheme();
@@ -437,8 +487,10 @@ export function ConfirmLink({ onConfirm, label = 'Remove', compact }) {
 
 export function AreaPicker({ set, value, onChange }) {
   const th = useTheme();
+  if (set.areasOn === false || !set.areas.length) return null;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {set.areas.length ? <Chip label="No area" active={!set.areas.some((a) => a.id === value)} onPress={() => onChange('')} /> : null}
       {set.areas.map((a) => (
         <Chip key={a.id} label={a.name || 'Untitled'} active={value === a.id} color={areaColor(a.c, th)} onPress={() => onChange(a.id)} />
       ))}

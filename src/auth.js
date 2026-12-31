@@ -10,6 +10,7 @@ import { SERVER_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
 export const AUTH_MODE = SUPABASE_URL && SUPABASE_ANON_KEY ? 'live' : 'preview';
 
 const PREVIEW_KEY = 'plumo.previewAccount';
+const LAST_USER_KEY = 'plumo.lastUser';
 const AuthCtx = createContext(null);
 
 let supabase = null;
@@ -44,10 +45,34 @@ export function AuthProvider({ children }) {
     let sub;
     (async () => {
       if (AUTH_MODE === 'live') {
+        // Offline or a failed token refresh must not lock someone out of the planner on their
+        // own phone: fall back to the last signed-in person, and only sign out when asked to.
         const sb = client();
-        const { data } = await sb.auth.getSession();
-        setUser(toUser(data.session && data.session.user));
-        sub = sb.auth.onAuthStateChange((_e, session) => setUser(toUser(session && session.user))).data.subscription;
+        try {
+          const { data } = await sb.auth.getSession();
+          const u = toUser(data && data.session && data.session.user);
+          if (u) {
+            setUser(u);
+            AsyncStorage.setItem(LAST_USER_KEY, JSON.stringify(u)).catch(() => {});
+          } else setUser(null);
+        } catch (e) {
+          try {
+            const raw = await AsyncStorage.getItem(LAST_USER_KEY);
+            if (raw) setUser(JSON.parse(raw));
+          } catch (e2) {}
+        }
+        try {
+          sub = sb.auth.onAuthStateChange((event, session) => {
+            const u = toUser(session && session.user);
+            if (u) {
+              setUser(u);
+              AsyncStorage.setItem(LAST_USER_KEY, JSON.stringify(u)).catch(() => {});
+            } else if (event === 'SIGNED_OUT') {
+              setUser(null);
+              AsyncStorage.removeItem(LAST_USER_KEY).catch(() => {});
+            }
+          }).data.subscription;
+        } catch (e) {}
       } else {
         try {
           const raw = await AsyncStorage.getItem(PREVIEW_KEY);
@@ -102,8 +127,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    if (AUTH_MODE === 'live') await client().auth.signOut();
-    else {
+    if (AUTH_MODE === 'live') {
+      // Signs out on this phone even when offline (the server session then just expires).
+      try { await client().auth.signOut({ scope: 'local' }); } catch (e) {}
+      AsyncStorage.removeItem(LAST_USER_KEY).catch(() => {});
+      setUser(null);
+    } else {
       const raw = await AsyncStorage.getItem(PREVIEW_KEY);
       if (raw) await AsyncStorage.setItem(PREVIEW_KEY, JSON.stringify({ ...JSON.parse(raw), signedIn: false }));
       setUser(null);
@@ -131,15 +160,20 @@ export function AuthProvider({ children }) {
 
   // Deleting the account is required by Apple for any app with sign-up.
   // Live: the server deletes the Supabase user (it needs the service-role key).
-  const deleteAccount = useCallback(async () => {
+  // beforeSignOut runs once the account is gone but before the app leaves it (to wipe local data).
+  const deleteAccount = useCallback(async (beforeSignOut) => {
     if (AUTH_MODE === 'live') {
       if (!SERVER_URL) throw new Error('Account deletion needs EXPO_PUBLIC_SERVER_URL.');
       const t = await token();
       const res = await fetch(`${SERVER_URL}/account/delete`, { method: 'POST', headers: { Authorization: `Bearer ${t}` } });
       if (!res.ok) throw new Error('Couldn’t delete the account right now. Please try again.');
-      await client().auth.signOut();
+      if (beforeSignOut) await beforeSignOut();
+      try { await client().auth.signOut({ scope: 'local' }); } catch (e) {}
+      AsyncStorage.removeItem(LAST_USER_KEY).catch(() => {});
+      setUser(null);
     } else {
       await AsyncStorage.removeItem(PREVIEW_KEY);
+      if (beforeSignOut) await beforeSignOut();
       setUser(null);
     }
   }, [token]);

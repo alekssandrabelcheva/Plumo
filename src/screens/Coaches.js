@@ -10,26 +10,33 @@ import { useBilling } from '../billing';
 import { useAuth } from '../auth';
 import { Locked } from '../components';
 
+// No coach server configured. Developers get the steps; everyone else a calm note.
 function Setup() {
   const th = useTheme();
+  const dev = typeof __DEV__ !== 'undefined' && __DEV__;
   const steps = [
-    'In the server folder, run: ANTHROPIC_API_KEY=your-key node coach-server.js',
+    'In the server folder, run: ALLOW_OPEN=1 ANTHROPIC_API_KEY=your-key node coach-server.js',
     'Copy .env.example to .env in the app folder.',
-    'Set EXPO_PUBLIC_COACH_URL to http://YOUR-COMPUTER-IP:8787/coach (your LAN IP, not localhost, when using a phone).',
+    'Set EXPO_PUBLIC_SERVER_URL to http://YOUR-COMPUTER-IP:8787 (your LAN IP, not localhost, when using a phone).',
     'Restart Expo with npx expo start -c.',
   ];
   return (
     <Screen>
       <Card>
-        <T v="h3">Almost ready</T>
-        <T>The AI coaches are optional. They need a small server that keeps your Anthropic API key safe, so it never lives inside the app.</T>
-        {steps.map((s, i) => (
-          <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
-            <Text style={{ fontFamily: F.sansMed, color: th.mute, fontSize: 14, width: 18 }}>{i + 1}.</Text>
-            <T style={{ flex: 1 }}>{s}</T>
-          </View>
-        ))}
-        <T v="small">Only a summary of your planner is sent (goals, habits, trackers, energy and your weekly check-in). Your journal and gratitude never leave your phone.</T>
+        <T v="h3">{dev ? 'Coaches need their server' : 'Coaches are on their way'}</T>
+        {dev ? (
+          <>
+            <T>The coaches use a small server that keeps the Anthropic API key safe, so it never lives inside the app.</T>
+            {steps.map((st, i) => (
+              <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
+                <Text style={{ fontFamily: F.sansMed, color: th.mute, fontSize: 14, width: 18 }}>{i + 1}.</Text>
+                <T style={{ flex: 1 }}>{st}</T>
+              </View>
+            ))}
+          </>
+        ) : (
+          <T>Your coaches aren’t available in this version yet. Everything else in Plumo works as usual.</T>
+        )}
       </Card>
     </Screen>
   );
@@ -121,7 +128,7 @@ export default function Coaches() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === 'ios'}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === 'ios'} keyboardVerticalOffset={insets.top + 51}>
       <View style={{ flex: 1, backgroundColor: th.bg }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 16, paddingBottom: 8 }}>
           {COACHES.map((c) => (

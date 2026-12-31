@@ -31,12 +31,25 @@ Code: https://github.com/alekssandrabelcheva/Plumo (branch main)
 ## Before launch
 Supabase project; store subscriptions; RevenueCat; real Terms and Privacy links (placeholders now); host the coach server; change bundle id `com.yourname.plumo`; EAS build and test on real phones. Not built: cloud sync, Sign in with Apple/Google.
 
-## Parked work (31 December 2026)
+## Review and redesign (31 December 2026)
 
-- **Today page (done, on `main`):** "The one thing" sits at the end of Today. Energy, life areas,
-  calm mind and people I love are switches (`set.today`). Every account starts with the one thing and
-  energy on, and the rest off.
-- **Life areas the person chooses (parked on branch `wip/life-areas`, not tested):** presets plus
-  their own areas (0 to 8), and habits and goals can have no area. Parked because the owner said the
-  switch and editor placement isn't right and there's no clear Save button. Decide placement and
-  saving with the owner first. Details are in the handoff doc's "Parked: life areas" section.
+A five-person review (QA, design, accessibility/mobile, product, security) was run and its findings fixed.
+Reports: kept in the session scratchpad only; the handoff doc summarises them.
+
+- **Edit your plan** (header "Edit") and **Customise Today** (button at the end of Today) work on a
+  draft: nothing changes until "Save changes"; Cancel asks before discarding; a "Saved · Undo" bar
+  confirms. Built on `src/sheet.js` (`useDraft`, `SheetPage`). Logging (ticks, counters, journal)
+  still saves instantly.
+- **Today** only logs. Lists (calm moments, people) are edited in Edit. What shows on Today and the
+  daily targets are chosen in Customise Today (`set.today`, trackers' `on`).
+- **Life areas** are the person's own: 0 to 8, presets offered, rename/remove/add, or "Use life
+  areas" off (`set.areasOn`). Habits and goals can have no area (`''`). Welcome has a "Your life
+  areas" step.
+- **Storage:** `plumo.data.<uid>` = `{v:2, set, years}`; days per year in `plumo.days.<uid>.<year>`.
+  Unreadable data is never overwritten (retry screen). Error boundary around the app.
+- **Builds:** phone builds without keys show "not set up" (`PREVIEW_ALLOWED` in config.js);
+  production EAS builds fail without keys (`app.config.js`, `eas.json`).
+- **Coach server** fails closed without keys, fixed system prompt, error codes the app maps to
+  friendly text (see README).
+- Android back button, midnight rollover, no logging future days, contrast (grey #76685f, filled
+  buttons #7c4434), screen-reader roles/labels.

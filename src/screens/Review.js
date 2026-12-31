@@ -1,9 +1,9 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { areaColor, F, useTheme } from '../theme';
+import { areaColorOf, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
-import { Bars, Btn, Card, Dot, Input, Locked, ProgressBar, Row, Screen, T } from '../components';
+import { Bars, Btn, Card, Dot, Input, LinkBtn, Locked, ProgressBar, Row, Screen, T } from '../components';
 import { MONTHS, MOODS, REVIEW_QUESTIONS, thousands, today, yearInfo, yearStats } from '../utils';
 
 function Num({ n, label }) {
@@ -93,14 +93,14 @@ export default function Review() {
             <T v="h3">Your habits</T>
             {habitRows.length === 0 ? <T v="empty">No habits this year.</T> : null}
             {habitRows.map(({ h, n }) => {
-              const a = set.areas.find((x) => x.id === h.area) || set.areas[0];
+              const col = areaColorOf(set, h.area, th);
               return (
                 <View key={h.id} style={{ gap: 6 }}>
                   <Row style={{ justifyContent: 'space-between' }}>
-                    <Row gap={8} style={{ flex: 1 }}><Dot color={areaColor(a.c, th)} size={6} /><T numberOfLines={1} style={{ flexShrink: 1 }}>{h.name}</T></Row>
+                    <Row gap={8} style={{ flex: 1 }}><Dot color={col} size={6} /><T numberOfLines={1} style={{ flexShrink: 1 }}>{h.name}</T></Row>
                     <T v="small">{n} {n === 1 ? 'day' : 'days'}</T>
                   </Row>
-                  <ProgressBar value={info.dayN ? n / info.dayN : 0} color={areaColor(a.c, th)} />
+                  <ProgressBar value={info.dayN ? n / info.dayN : 0} color={col} />
                 </View>
               );
             })}
@@ -157,12 +157,13 @@ export default function Review() {
           <>
             <T v="h3">Ready for {nextYear}?</T>
             <T mute>Choose a new word, keep the habits that worked and carry over unfinished goals. Your {year} data stays.</T>
-            <Btn title={`Plan ${nextYear}`} onPress={() => setWelcomeNewYear(true)} style={{ alignSelf: 'flex-start', backgroundColor: th.fill, borderColor: th.fill }} textStyle={{ color: th.onRose, fontFamily: F.sansBold }} />
+            <Btn kind="fill" title={`Plan ${nextYear}`} onPress={() => setWelcomeNewYear(true)} style={{ alignSelf: 'flex-start' }} textStyle={{ fontFamily: F.sansBold }} />
           </>
         ) : (
           <>
             <T mute>Finished looking back? Mark your review done, then plan {nextYear}.</T>
-            <Btn title="Finish my review" onPress={finish} style={{ alignSelf: 'flex-start' }} />
+            <Btn kind="fill" title="Finish my review" onPress={finish} style={{ alignSelf: 'flex-start' }} />
+            {today() > `${year}-12-31` ? <LinkBtn title={`Or skip the review and plan ${nextYear} →`} onPress={() => setWelcomeNewYear(true)} color={th.mute} /> : null}
           </>
         )}
       </Card>

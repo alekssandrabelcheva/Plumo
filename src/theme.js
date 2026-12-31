@@ -15,7 +15,8 @@ export const DARK = {
   fill: '#d99b87', thumb: '#f2e9e3', track: '#4a3d36',
 };
 
-export const AREA_COLORS = ['#7c4434', '#c4826f', '#d8b48c', '#8d9a82', '#a9796b'];
+// Eight colours that stay distinguishable from each other in a chart.
+export const AREA_COLORS = ['#7c4434', '#c4826f', '#d8b48c', '#8d9a82', '#6f8796', '#b48aa0', '#a39462', '#4f6f68'];
 
 export const F = {
   serif: 'CormorantGaramond_600SemiBold',
@@ -30,6 +31,13 @@ export function useTheme() {
 }
 
 // Area colour, lightened a little in dark mode so the deep brown stays visible.
+// Colour of a habit's or goal's area; a quiet grey when it has none.
+export function areaColorOf(set, id, theme) {
+  // With no area (or life areas turned off) things use the app's rose accent.
+  const a = set.areasOn === false ? null : set.areas.find((x) => x.id === id);
+  return a ? areaColor(a.c, theme) : theme.rose;
+}
+
 export function areaColor(c, theme) {
   const base = AREA_COLORS[c % AREA_COLORS.length];
   return theme && theme.dark ? mix(base, '#ffffff', 0.18) : base;

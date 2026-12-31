@@ -60,6 +60,19 @@ export function buildContext(set, days) {
   return lines.join('\n').slice(0, 4000);
 }
 
+// Friendly words for the server's error codes (server/coach-server.js).
+const COACH_ERRORS = {
+  signed_out: 'Please sign in again to talk to your coach.',
+  not_premium: 'Coaches are part of Premium.',
+  rate_limited: 'That’s a lot of questions for one hour. Your coach will be back shortly.',
+  premium_check_unavailable: 'Couldn’t check your subscription just now. Try again in a minute.',
+  signin_check_unavailable: 'Couldn’t check your sign-in just now. Try again in a minute.',
+  coach_declined: 'Your coach can’t help with that one. Try asking another way.',
+  coach_unavailable: 'Your coach is taking a short break. Try again in a moment.',
+  too_large: 'That message is a bit long. Try a shorter one.',
+  bad_request: 'Something went wrong sending that. Try again.',
+};
+
 export async function askCoach(coach, messages, context, token) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45000);
@@ -71,8 +84,12 @@ export async function askCoach(coach, messages, context, token) {
       signal: ctrl.signal,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.reply) throw new Error(data.error || `HTTP ${res.status}`);
+    if (!res.ok || !data.reply) throw new Error(COACH_ERRORS[data.error] || data.message || COACH_ERRORS.coach_unavailable);
     return data.reply;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('The coach took too long to answer. Try again in a moment.');
+    if (e instanceof TypeError) throw new Error('Can’t reach the coach. Check your connection and try again.');
+    throw e;
   } finally {
     clearTimeout(timer);
   }

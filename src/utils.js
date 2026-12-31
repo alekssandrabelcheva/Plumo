@@ -49,9 +49,16 @@ export const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+// Adds the year when the date isn't in this year.
 export function fmtDay(s) {
   const d = parse(s);
-  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const y = d.getFullYear() === parse(today()).getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}${y}`;
+}
+
+export function fmtDate(s) {
+  const d = parse(s);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 export function fmtShort(s) {
@@ -78,8 +85,11 @@ export function nid(prefix = 'x') {
   return prefix + Date.now().toString(36) + counter.toString(36) + Math.random().toString(36).slice(2, 5);
 }
 
+// 12500 -> "12,500"; keeps up to two decimals (2.5 stays 2.5).
 export function thousands(n) {
-  return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  const [i, f] = String(v).split('.');
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? `.${f}` : '');
 }
 
 export function clamp(v, a, b) {
@@ -99,6 +109,21 @@ export const DEFAULT_CALM = [
   { id: 'c2', t: '10 minutes outside' },
   { id: 'c3', t: 'Phone away for an hour' },
 ];
+
+export const MAX_AREAS = 8;
+
+// Ideas offered when choosing life areas; the first five are the starting set.
+export const AREA_PRESETS = ['Career', 'Health & wellness', 'Love & family', 'Personal growth', 'Money', 'Friends', 'Home', 'Creativity', 'Rest & play', 'Learning', 'Faith & spirit', 'Travel'];
+
+export function areaById(set, id) {
+  return set.areas.find((a) => a.id === id) || null;
+}
+
+// The first colour no area uses yet.
+export function nextAreaColor(areas) {
+  for (let i = 0; i < MAX_AREAS; i += 1) if (!areas.some((a) => a.c === i)) return i;
+  return areas.length % MAX_AREAS;
+}
 
 export const DEFAULT_AREAS = [
   { id: 'a1', name: 'Career', c: 0 },
@@ -131,6 +156,7 @@ export function defaults(year = planYearFor()) {
     word: '',
     statement: '',
     vision: {},
+    areasOn: true, // false: no life areas anywhere (the list is kept)
     areas: DEFAULT_AREAS.map((a) => ({ ...a })),
     habits: [
       { id: 'h1', name: 'Move for 30 minutes', area: 'a2' },
@@ -192,16 +218,30 @@ export function migrate(input) {
   s.word = str(s.word);
   s.statement = str(s.statement);
   s.vision = obj(s.vision) ? s.vision : {};
-  s.checkins = obj(s.checkins) ? s.checkins : {};
-
-  // Areas: exactly 5, keep saved names.
-  const saved = arr(s.areas) ? s.areas.filter(obj) : [];
-  s.areas = d.areas.map((a, i) => {
-    const m = saved.find((x) => x.id === a.id) || saved[i];
-    return m ? { id: str(m.id, a.id), name: str(m.name, a.name), c: num(m.c, a.c) } : a;
+  // Check-ins: mood 0-5 and three short texts; anything else is dropped.
+  const ck = obj(s.checkins) ? s.checkins : {};
+  s.checkins = {};
+  Object.keys(ck).forEach((k) => {
+    const c = ck[k];
+    if (!isValidIso(k) || !obj(c)) return;
+    const m = Number.isInteger(c.mood) && c.mood >= 0 && c.mood <= 5 ? c.mood : 0;
+    s.checkins[k] = { mood: m, good: str(c.good), hard: str(c.hard), next: str(c.next) };
   });
+  s.areasOn = typeof s.areasOn === 'boolean' ? s.areasOn : true;
+
+  // Areas: the person's own list, 0 to MAX_AREAS. Data with no list gets the five presets.
+  // (Earlier versions always saved exactly five, so their lists open unchanged.)
+  if (arr(s.areas)) {
+    const seen = new Set();
+    s.areas = s.areas
+      .filter(obj)
+      .map((m, i) => ({ id: str(m.id, nid('a')), name: str(m.name), c: num(m.c, i) }))
+      .filter((a) => (seen.has(a.id) ? false : seen.add(a.id)))
+      .slice(0, MAX_AREAS);
+  } else s.areas = d.areas;
   const areaIds = s.areas.map((a) => a.id);
-  const fixArea = (id) => (areaIds.includes(id) ? id : areaIds[0]);
+  // A habit or goal may have no area ('').
+  const fixArea = (id) => (areaIds.includes(id) ? id : '');
 
   s.habits = arr(s.habits)
     ? s.habits.filter(obj).map((h) => ({ id: str(h.id, nid('h')), name: str(h.name), area: fixArea(h.area) }))
@@ -212,8 +252,8 @@ export function migrate(input) {
         id: str(g.id, nid('g')),
         title: str(g.title),
         area: fixArea(g.area),
-        cur: num(g.cur, 0),
-        target: num(g.target, 1),
+        cur: Math.max(0, num(g.cur, 0)),
+        target: num(g.target, 1) > 0 ? num(g.target, 1) : 1,
         unit: str(g.unit),
         due: isValidIso(g.due) ? g.due : `${s.year}-12-31`,
         ms: arr(g.ms) ? g.ms.filter(obj).map((m) => ({ id: str(m.id, nid('m')), t: str(m.t), d: !!m.d })) : [],
@@ -233,7 +273,8 @@ export function migrate(input) {
         id: str(p.id, nid('p')),
         name: str(p.name),
         every: [3, 7, 14, 30].includes(p.every) ? p.every : 7,
-        last: isValidIso(p.last) ? p.last : null,
+        last: isValidIso(p.last) && p.last <= today() ? p.last : null,
+        prev: isValidIso(p.prev) ? p.prev : null, // the date before the last tap, so it can be undone
       }))
     : [];
 
@@ -265,11 +306,11 @@ export function norm(day, date) {
     date,
     h: obj(day.h) ? day.h : {},
     top: [0, 1, 2].map((i) => (obj(top[i]) ? { t: str(top[i].t), d: !!top[i].d } : { t: '', d: false })),
-    en: typeof day.en === 'number' ? day.en : null,
+    en: Number.isInteger(day.en) && day.en >= 1 && day.en <= 10 ? day.en : null,
     ar: obj(day.ar) ? day.ar : {},
     gr: str(day.gr),
     jr: str(day.jr),
-    tr: obj(day.tr) ? day.tr : {},
+    tr: obj(day.tr) ? Object.fromEntries(Object.entries(day.tr).map(([k, v]) => [k, Math.max(0, Number(v) || 0)])) : {},
     calm: obj(day.calm) ? day.calm : {},
   };
 }
@@ -292,7 +333,7 @@ export function weekStats(set, days, mon) {
   const done = per.reduce((a, b, i) => (dates[i] <= t ? a + b : a), 0);
   let best = -1;
   per.forEach((v, i) => {
-    if (v > 0 && (best === -1 || v > per[best])) best = i;
+    if (dates[i] <= t && v > 0 && (best === -1 || v > per[best])) best = i;
   });
   return { done, total, per, best };
 }
@@ -368,22 +409,24 @@ export const MOODS = ['Rough', 'Meh', 'Okay', 'Good', 'Great'];
 
 // Medals are worked out from the data, never stored.
 export function weekMedals(set, days, mon) {
-  const dates = weekDates(mon);
+  // Only days that have happened count (a future day can't earn a medal).
+  const dates = weekDates(mon).filter((d) => d <= today());
   const logs = dates.map((d) => getDay(days, d));
   const metDays = (id) => {
     const t = tracker(set, id);
     return t ? logs.filter((l) => (l.tr[id] || 0) >= t.goal).length : 0;
   };
   const ws = weekStats(set, days, mon);
-  const habitTotal = set.habits.length * 7;
-  const habitRate = habitTotal ? ws.per.reduce((a, b) => a + b, 0) / habitTotal : 0;
-  const checked = !!set.checkins[mon];
+  const habitRate = rate(ws);
+  const ci = set.checkins[mon];
+  // Counts only a check-in with something in it (a mood or a few words).
+  const checked = !!ci && (ci.mood > 0 || [ci.good, ci.hard, ci.next].some((x) => (x || '').trim()));
 
   const medals = [
     { id: 'water', name: 'Hydrated', icon: '💧', value: metDays('water'), need: 3, how: 'water goal on 3 days' },
     { id: 'reading', name: 'Bookworm', icon: '📖', value: metDays('reading'), need: 3, how: 'reading goal on 3 days' },
     { id: 'steps', name: 'Mover', icon: '👟', value: metDays('steps'), need: 3, how: 'steps goal on 3 days' },
-    { id: 'habits', name: 'Habit hero', icon: '⭐', value: Math.round(habitRate * 100), need: 80, how: '80% of habit check-ins' },
+    { id: 'habits', name: 'Habit hero', icon: '⭐', value: Math.round(habitRate * 100), need: 80, how: '80% of habits ticked' },
     { id: 'reflect', name: 'Reflective', icon: '🕯️', value: checked ? 1 : 0, need: 1, how: 'weekly check-in done' },
   ];
   // No medal for a tracker that's switched off.

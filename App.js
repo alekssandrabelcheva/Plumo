@@ -20,6 +20,7 @@ import Account from './src/screens/Account';
 import Paywall from './src/screens/Paywall';
 import Auth from './src/screens/Auth';
 import Edit from './src/screens/Edit';
+import Customise from './src/screens/Customise';
 import Welcome from './src/screens/Welcome';
 import Review from './src/screens/Review';
 import { addDays, reviewDue, today } from './src/utils';
@@ -27,7 +28,9 @@ import { AUTH_MODE, AuthProvider, useAuth } from './src/auth';
 import { BILLING_MODE, BillingProvider } from './src/billing';
 import { PREVIEW_ALLOWED } from './src/config';
 
-const SCREENS = { Today, Week, Goals, Journal, Coaches, Account, Premium: Paywall, Edit, Review };
+const SCREENS = { Today, Week, Goals, Journal, Coaches, Account, Premium: Paywall, Edit, Customise, Review };
+// Pages with their own top bar and Save button.
+const SHEETS = ['Edit', 'Customise'];
 
 function Header() {
   const th = useTheme();
@@ -42,25 +45,25 @@ function Header() {
         <Text style={{ fontFamily: F.serif, fontSize: 24, color: th.ink }}>Plumo</Text>
         {inTabs ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Pressable onPress={() => open('Edit')} accessibilityLabel="Add and edit habits, goals and targets" hitSlop={4} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontFamily: F.sans, fontSize: 26, lineHeight: 30, color: th.ink }}>+</Text>
+            <Pressable onPress={() => open('Edit')} accessibilityRole="button" accessibilityLabel="Edit your plan: habits, goals, people and life areas" hitSlop={6} style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' }}>
+              <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.mute }}>Edit</Text>
             </Pressable>
-            <Pressable onPress={() => open('Coaches')} hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Pressable onPress={() => open('Coaches')} accessibilityRole="button" hitSlop={6} style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' }}>
               <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.mute }}>Coach</Text>
             </Pressable>
-            <Pressable onPress={() => open('Account')} accessibilityLabel="Account" hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable onPress={() => open('Account')} accessibilityRole="button" accessibilityLabel="Account" hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: th.line, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ fontFamily: F.sansMed, fontSize: 13, color: th.ink }}>{initial}</Text>
               </View>
             </Pressable>
           </View>
         ) : (
-          <Pressable onPress={back} hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Pressable onPress={back} accessibilityRole="button" hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>Close</Text>
           </Pressable>
         )}
       </View>
-      <View style={{ flexDirection: 'row', gap: 22 }}>
+      {inTabs ? <View style={{ flexDirection: 'row', gap: 22 }} accessibilityRole="tablist">
         {TABS.map((t) => {
           const on = t === tab;
           return (
@@ -69,13 +72,14 @@ function Header() {
               onPress={() => setTab(t)}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
+              aria-selected={on}
               style={{ minHeight: 44, justifyContent: 'center', borderBottomWidth: 1.5, borderBottomColor: on ? th.ink : 'transparent' }}
             >
               <Text style={{ fontFamily: F.sansMed, fontSize: 15, color: on ? th.ink : th.mute }}>{t}</Text>
             </Pressable>
           );
         })}
-      </View>
+      </View> : null}
     </View>
   );
 }
@@ -88,6 +92,7 @@ function Shell() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!set.onboarded || welcomeAgain || welcomeNewYear) return false;
+      if (SHEETS.includes(tab)) return false; // the page asks about unsaved changes itself
       if (!TABS.includes(tab)) { back(); return true; }
       if (tab !== 'Today') { setTab('Today'); return true; }
       return false;
@@ -101,13 +106,13 @@ function Shell() {
   return (
     <View style={{ flex: 1, backgroundColor: th.bg }}>
       <StatusBar style={th.dark ? 'light' : 'dark'} />
-      <Header />
+      {SHEETS.includes(tab) ? null : <Header />}
       {/* iOS: screens handle the keyboard themselves (ScrollView insets / Coaches' own KAV).
           Android (edge-to-edge): shrink the content area above the keyboard. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="height" enabled={Platform.OS === 'android'}>
         <Active />
       </KeyboardAvoidingView>
-      <UndoBar />
+      {SHEETS.includes(tab) ? null : <UndoBar />}
       {!promptSeen && reviewDue(set) && tab !== 'Review' ? <ReviewPrompt /> : null}
     </View>
   );
@@ -127,7 +132,7 @@ function UndoBar() {
       >
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.sans, fontSize: 15, color: th.bg }}>{undo.label}</Text>
         <Pressable onPress={undoRemove} accessibilityRole="button" accessibilityLabel="Undo" style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
-          <Text style={{ fontFamily: F.sansBold, fontSize: 15, color: th.dark ? th.rose : '#f1c3b4' }}>Undo</Text>
+          <Text style={{ fontFamily: F.sansBold, fontSize: 15, color: th.dark ? '#7c4434' : '#f1c3b4' }}>Undo</Text>
         </Pressable>
       </View>
     </View>

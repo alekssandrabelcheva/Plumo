@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, useTheme } from '../theme';
@@ -17,6 +18,12 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
+  // Someone who already has a planner on this phone most likely wants to sign in.
+  useEffect(() => {
+    AsyncStorage.getAllKeys()
+      .then((keys) => { if (keys.some((k) => k.startsWith('plumo.data.'))) setView((v) => (v === 'signup' ? 'signin' : v)); })
+      .catch(() => {});
+  }, []);
 
   const go = (v) => {
     setView(v);
@@ -96,7 +103,7 @@ export default function Auth() {
         {info ? <T v="label" c={th.deep}>{info}</T> : null}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
-          <Btn title={cta} kind="primary" onPress={submit} disabled={busy} />
+          <Btn title={cta} kind="fill" onPress={submit} disabled={busy} />
           {busy ? <ActivityIndicator color={th.rose} /> : null}
         </View>
 

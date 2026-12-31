@@ -18,7 +18,7 @@ export default function Journal() {
     const needle = q.trim().toLowerCase();
     return Object.keys(days)
       .map((d) => getDay(days, d))
-      .filter((l) => (l.jr.trim() || l.gr.trim()) && (!needle || (l.jr + ' ' + l.gr).toLowerCase().includes(needle)))
+      .filter((l) => (l.jr.trim() || l.gr.trim() || l.top[0].t.trim()) && (!needle || (l.jr + ' ' + l.gr + ' ' + l.top[0].t).toLowerCase().includes(needle)))
       .sort((a, b) => (a.date < b.date ? 1 : -1));
   }, [days, q]);
 
@@ -27,7 +27,7 @@ export default function Journal() {
       <DateNav
         label={journalDay === t ? 'Today' : fmtDay(journalDay)}
         onPrev={() => setJournalDay(addDays(journalDay, -1))}
-        onNext={() => setJournalDay(addDays(journalDay, 1))}
+        onNext={journalDay < today() ? () => setJournalDay(addDays(journalDay, 1)) : null}
         backLabel="Back to today"
         onBack={journalDay === t ? null : () => setJournalDay(t)}
       />
@@ -53,7 +53,8 @@ export default function Journal() {
               }}
               style={({ pressed }) => [{ borderTopWidth: 1, borderTopColor: th.line, paddingTop: 12, gap: 4 }, pressed && { opacity: 0.6 }]}
             >
-              <T v="label" c={l.date === journalDay ? th.deep : th.ink}>{fmtDay(l.date)}{l.date.slice(0, 4) !== t.slice(0, 4) ? ` ${l.date.slice(0, 4)}` : ''}</T>
+              <T v="label" c={l.date === journalDay ? th.deep : th.ink}>{fmtDay(l.date)}</T>
+              {l.top[0].t.trim() ? <T v="empty" numberOfLines={2} style={{ fontSize: 17 }}>“{l.top[0].t.trim()}”</T> : null}
               {l.jr.trim() ? <T numberOfLines={3}>{l.jr.trim()}</T> : null}
               {l.gr.trim() ? <T v="label" numberOfLines={3}>Grateful for: {l.gr.trim()}</T> : null}
             </Pressable>

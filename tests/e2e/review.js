@@ -1,17 +1,13 @@
-const { chromium } = require('playwright');
+// December pop-up, snooze, year review, rollover to the next year. `node review.js <dir> free` for the free plan.
 const assert = require('assert');
-(async () => {
+const lib = require('./lib');
+
+lib.run('review', async () => {
   const premium = process.argv[3] !== 'free';
-  const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 375, height: 780 } });
-  const p = await ctx.newPage();
-  await p.clock.install({ time: new Date('2027-12-05T10:00:00') });
-  const errs = [];
-  p.on('pageerror', e => errs.push(e.message));
-  p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-  const shot = (n) => p.screenshot({ path: `${process.argv[2]}/r-${n}${premium ? '' : '-free'}.png` });
-  const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('plumo.data.local-t')).set);
-  await p.goto('http://localhost:8090/');
+  const { b, p, errs } = await lib.start({ clock: new Date('2027-12-05T10:00:00') });
+  const shot = (n) => lib.shot(p, `r-${n}${premium ? '' : '-free'}`);
+  const data = async () => (await lib.data(p, 'local-t', 0)).set;
+  await p.goto(lib.URL);
   await p.evaluate((premium) => {
     localStorage.clear();
     localStorage.setItem('plumo.previewAccount', JSON.stringify({ id: 'local-t', name: 'Maya', email: 't@e.st', pw: 'x', signedIn: true }));
@@ -61,14 +57,17 @@ const assert = require('assert');
   await p.getByText('Plan 2028').click(); await p.getByText('Hello, 2028.').waitFor(); await shot('5-newyear');
   await p.getByText('Let’s begin').click(); await p.getByText('Your word for 2028').waitFor();
   await p.getByPlaceholder('Type a word').click(); await p.keyboard.type('Steady');
+  await p.getByText('Continue').click(); await p.getByText('Your life areas').waitFor();
   await p.getByText('Continue').click(); await p.getByText('3 of 3 chosen').or(p.getByText('3 chosen')).first().waitFor(); console.log('✓ new year keeps habits ticked');
   await p.getByText('Continue').click(); await p.getByText('Carry over · 6 of 10 km').waitFor();
   assert.equal(await p.getByText('Read 24 books', { exact: true }).count(), 1); // finished goal is not a carry-over, still in ideas
   assert.equal(await p.getByText(/Carry over · 24/).count(), 0);
   await p.getByText('Run a 10K', { exact: true }).click(); await shot('6-carry'); console.log('✓ unfinished goal offered as carry-over, finished one not');
-  await p.getByText('Continue').click(); await p.getByText('Continue').click(); await p.getByText('Your Today page').waitFor(); await p.getByText('Continue').click(); await p.getByText('Start 2028').click();
-  await p.getByText('Year of').waitFor(); await p.waitForTimeout(600);
+  await p.getByText('Continue').click(); await p.getByText('Your Today page').waitFor(); await p.getByText('Continue').click(); await p.getByText('Start 2028').click();
+  await p.getByText('Year of').waitFor(); await p.waitForTimeout(700);
   s = await data();
+  const all = await lib.data(p, 'local-t', 0);
+  assert.deepEqual(all.yearKeys, ['plumo.days.local-t.2027']); assert(Object.keys(all.days).length > 200, 'year of days kept');
   assert.equal(s.year, 2028); assert.equal(s.word, 'Steady'); assert.equal(s.statement, ''); assert.equal(s.goals.length, 1);
   assert.equal(s.goals[0].cur, 6); assert.equal(s.goals[0].due, '2028-12-31'); assert.equal(s.goals[0].ms.length, 1);
   assert.equal(s.reviews['2027'].answers.proud, 'Reading every day');
@@ -76,6 +75,5 @@ const assert = require('assert');
   await shot('7-today'); console.log('✓ rolled over to 2028: new word, goal carried with progress, 2027 review kept');
   assert.equal(await p.getByText('2028 is almost done.').count(), 0);
   await p.getByRole('tab', { name: 'Goals' }).click(); await p.getByText('2028 in review').waitFor(); console.log('✓ Goals shows 2028 in review link, no pop-up');
-  console.log(errs.length ? 'ERRORS ' + errs.join('\n') : 'no console errors');
-  await b.close();
-})().catch(e => { console.error('FAIL', e.message.split('\n')[0]); process.exit(1); });
+  await lib.done(b, errs);
+});

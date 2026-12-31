@@ -33,11 +33,11 @@ export const PLANS = {
 export const FREE = { habits: 3, goals: 2 };
 
 export const PREMIUM_FEATURES = [
+  'AI coaches for your goals, food & water and your week',
   'Unlimited habits and goals',
-  'Week insights from your check-ins',
-  'Medals, energy and life-area charts',
+  'Week insights from your weekly check-ins',
+  'Medals and charts for energy and life areas',
   'Your year in weeks, and a full year in review',
-  'AI coaches for goals, food & water and your week',
 ];
 
 // Links the paywall must show (Apple requires Terms and Privacy). Replace with your real pages.

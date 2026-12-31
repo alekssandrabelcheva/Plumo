@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { defaults, getDay, migrate, monday, today } from './utils';
+import { defaults, getDay, isValidIso, migrate, monday, today } from './utils';
 
 // Data saved before accounts existed lived under this key. The first account that
 // signs in on the device takes it over, so nothing is lost.
@@ -55,6 +55,8 @@ export function StoreProvider({ children, uid }) {
               if (v) Object.assign(days, JSON.parse(v));
             });
           }
+          // Drop entries whose key isn't a real date (they can't be shown anyway).
+          Object.keys(days).forEach((k) => { if (!isValidIso(k)) delete days[k]; });
           next = { set: migrate(parsed && parsed.set), days };
           // Saved before days were split by year: write the new layout on the first save.
           if (!years.length && Object.keys(days).length) dirty.current = true;
@@ -80,13 +82,19 @@ export function StoreProvider({ children, uid }) {
   const keyRef = useRef(STORAGE_KEY);
   keyRef.current = STORAGE_KEY;
   const flushRef = useRef(() => {});
+  // Set when the account is being deleted: nothing more is written for it.
+  const stopped = useRef(false);
+  const stopSaving = useCallback(() => {
+    stopped.current = true;
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
 
   const flush = useCallback(() => {
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
     }
-    if (!dirty.current || !latest.current) return;
+    if (stopped.current || !dirty.current || !latest.current) return;
     dirty.current = false;
     const { set, days } = latest.current;
     const byYear = {};
@@ -142,6 +150,14 @@ export function StoreProvider({ children, uid }) {
   // The last removal, kept for a few seconds so it can be undone with one tap.
   const [undo, setUndo] = useState(null);
   const undoTimer = useRef(null);
+  const readerOn = useRef(false);
+  useEffect(() => {
+    // (React Native Web always answers yes here, so the web preview keeps the normal timing.)
+    if (Platform.OS === 'web') return undefined;
+    AccessibilityInfo.isScreenReaderEnabled().then((v) => (readerOn.current = !!v)).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', (v) => (readerOn.current = !!v));
+    return () => sub && sub.remove && sub.remove();
+  }, []);
   const clearUndo = useCallback(() => {
     if (undoTimer.current) clearTimeout(undoTimer.current);
     undoTimer.current = null;
@@ -180,7 +196,8 @@ export function StoreProvider({ children, uid }) {
         return { ...prev, set: s };
       });
       setUndo({ label, restore: () => commit((prev) => ({ ...prev, set: before })) });
-      undoTimer.current = setTimeout(clearUndo, 5000);
+      // Longer when a screen reader is on, so there's time to reach the Undo button.
+      undoTimer.current = setTimeout(clearUndo, readerOn.current ? 20000 : 6000);
     },
     [commit, clearUndo]
   );
@@ -201,8 +218,8 @@ export function StoreProvider({ children, uid }) {
   );
 
   const value = useMemo(
-    () => (data ? { set: data.set, days: data.days, updateSet, updateDay, remove, undo, undoRemove, clearUndo } : null),
-    [data, updateSet, updateDay, remove, undo, undoRemove, clearUndo]
+    () => (data ? { set: data.set, days: data.days, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving } : null),
+    [data, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving]
   );
 
   if (loadError) return <LoadError onRetry={() => { setLoadError(false); setAttempt((n) => n + 1); }} />;

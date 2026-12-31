@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { areaColor, F, useTheme } from '../theme';
+import { areaColor, areaColorOf, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { AreaPicker, Btn, Card, RemoveBtn, Dot, Fold, Input, LinkBtn, Locked, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
-import { isValidIso, nid, pct } from '../utils';
+import { fmtDate, isValidIso, nid, pct } from '../utils';
 
 function Vision() {
   const th = useTheme();
   const { set, updateSet } = useStore();
+  const { open } = useNav();
   return (
     <View style={{ gap: 10, paddingBottom: 22 }}>
       <T v="small">Word of the year</T>
@@ -28,22 +29,12 @@ function Vision() {
         value={set.statement}
         onChangeText={(v) => updateSet((s) => (s.statement = v))}
       />
-      <Fold title="Vision for each life area">
+      {set.areasOn !== false && set.areas.length ? <Fold title="Vision for each life area">
         {set.areas.map((a) => (
           <View key={a.id} style={{ gap: 2 }}>
             <Row gap={8}>
               <Dot color={areaColor(a.c, th)} size={6} />
-              <Input
-                style={{ flex: 1, minWidth: 0, borderBottomWidth: 0, fontFamily: F.sansMed }}
-                value={a.name}
-                placeholder="Area name"
-                onChangeText={(v) =>
-                  updateSet((s) => {
-                    const x = s.areas.find((q) => q.id === a.id);
-                    if (x) x.name = v;
-                  })
-                }
-              />
+              <T v="med" style={{ flex: 1 }}>{a.name || 'Untitled area'}</T>
             </Row>
             <Input
               multiline
@@ -54,7 +45,8 @@ function Vision() {
             />
           </View>
         ))}
-      </Fold>
+        <LinkBtn title="Rename, add or remove life areas in Edit →" onPress={() => open('Edit')} color={th.mute} />
+      </Fold> : null}
     </View>
   );
 }
@@ -80,10 +72,10 @@ function DueField({ value, onChange }) {
   );
 }
 
-function Step({ label, onPress }) {
+function Step({ label, onPress, name }) {
   const th = useTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={4} accessibilityLabel={label === '−' ? 'Decrease' : 'Increase'}
+    <Pressable onPress={onPress} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${label === '−' ? 'Less' : 'More'} ${name || ''}`.trim()}
       style={({ pressed }) => [{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.4 }]}>
       <Text style={{ fontSize: 22, color: th.mute, fontFamily: F.sans }}>{label}</Text>
     </Pressable>
@@ -94,8 +86,7 @@ function GoalCard({ g }) {
   const th = useTheme();
   const { set, updateSet, remove } = useStore();
   const [ms, setMs] = useState('');
-  const area = set.areas.find((a) => a.id === g.area) || set.areas[0];
-  const col = areaColor(area.c, th);
+  const col = areaColorOf(set, g.area, th);
   const p = pct(g);
   const edit = (fn) =>
     updateSet((s) => {
@@ -118,14 +109,14 @@ function GoalCard({ g }) {
       </Row>
       <ProgressBar value={p} color={col} />
       <Row gap={4}>
-        <Step label="−" onPress={() => edit((x) => (x.cur = Math.max(0, Math.round((x.cur - stepBy) * 100) / 100)))} />
+        <Step label="−" name={g.title} onPress={() => edit((x) => (x.cur = Math.max(0, Math.round((x.cur - stepBy) * 100) / 100)))} />
         <NumberField value={g.cur} onChange={(v) => edit((x) => (x.cur = v))} style={{ width: 72 }} accessibilityLabel="Current" />
         <T v="small">of</T>
         <NumberField value={g.target} min={0.01} onChange={(v) => edit((x) => (x.target = v))} style={{ width: 72 }} accessibilityLabel="Target" />
         <T v="small" style={{ flex: 1 }} numberOfLines={1}>{g.unit}</T>
-        <Step label="+" onPress={() => edit((x) => (x.cur = Math.round((x.cur + stepBy) * 100) / 100))} />
+        <Step label="+" name={g.title} onPress={() => edit((x) => (x.cur = Math.round((x.cur + stepBy) * 100) / 100))} />
       </Row>
-      <Fold title={`Details · milestones ${g.ms.filter((m) => m.d).length}/${g.ms.length} · due ${g.due}`}>
+      <Fold title={`Details · milestones ${g.ms.filter((m) => m.d).length}/${g.ms.length} · due ${fmtDate(g.due)}`}>
         <Row gap={16} style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             <T v="small">Unit</T>
@@ -139,7 +130,7 @@ function GoalCard({ g }) {
         <AreaPicker set={set} value={g.area} onChange={(id) => edit((x) => (x.area = id))} />
         {g.ms.map((m) => (
           <Row key={m.id} gap={2}>
-            <Tick on={m.d} color={col} onPress={() => edit((x) => { const y = x.ms.find((q) => q.id === m.id); if (y) y.d = !y.d; })} />
+            <Tick on={m.d} color={col} label={m.t || 'Milestone'} onPress={() => edit((x) => { const y = x.ms.find((q) => q.id === m.id); if (y) y.d = !y.d; })} />
             <Input
               style={[{ flex: 1, borderBottomWidth: 0 }, m.d && { textDecorationLine: 'line-through', color: th.mute }]}
               value={m.t}
@@ -160,13 +151,15 @@ function NewGoal() {
   const [title, setTitle] = useState('');
   const [target, setTarget] = useState('');
   const [unit, setUnit] = useState('');
-  const [area, setArea] = useState(set.areas[0].id);
+  const [area, setArea] = useState('');
   const tNum = parseFloat(String(target).replace(',', '.'));
   const ok = title.trim() && isFinite(tNum) && tNum > 0;
   const add = () => {
     if (!ok) return;
     updateSet((s) => {
-      s.goals.push({ id: nid('g'), title: title.trim(), area, cur: 0, target: tNum, unit: unit.trim(), due: `${set.year}-12-31`, ms: [] });
+      // The first goal of your own replaces the examples.
+      if (s.sample) { s.goals = []; s.sample = false; }
+      s.goals.push({ id: nid('g'), title: title.trim(), area: s.areas.some((a) => a.id === area) ? area : '', cur: 0, target: tNum, unit: unit.trim(), due: `${set.year}-12-31`, ms: [] });
     });
     setTitle('');
     setTarget('');
@@ -176,11 +169,11 @@ function NewGoal() {
     <View style={{ gap: 12 }}>
       <Input placeholder="Goal, e.g. Learn to swim" value={title} onChangeText={setTitle} />
       <Row gap={16}>
-        <Input style={{ flex: 1 }} placeholder="Target (e.g. 12)" value={target} onChangeText={setTarget} keyboardType="decimal-pad" />
-        <Input style={{ flex: 1 }} placeholder="Unit (e.g. lessons)" value={unit} onChangeText={setUnit} />
+        <Input style={{ flex: 1, minWidth: 0 }} placeholder="Target (e.g. 12)" value={target} onChangeText={setTarget} keyboardType="decimal-pad" />
+        <Input style={{ flex: 1, minWidth: 0 }} placeholder="Unit (e.g. lessons)" value={unit} onChangeText={setUnit} />
       </Row>
       <AreaPicker set={set} value={area} onChange={setArea} />
-      <T v="small">Due {set.year}-12-31. You can change it after adding.</T>
+      <T v="small">Due 31 December {set.year}. You can change it after adding.</T>
       <Btn title="Add goal" kind="primary" onPress={add} disabled={!ok} style={{ alignSelf: 'flex-start' }} />
     </View>
   );
@@ -190,13 +183,14 @@ export default function Goals() {
   const { set, updateSet } = useStore();
   const { open } = useNav();
   const { premium } = useBilling();
-  const atLimit = !premium && set.goals.length >= FREE.goals;
+  // Example goals don't count towards the free limit.
+  const atLimit = !premium && !set.sample && set.goals.length >= FREE.goals;
   return (
     <Screen>
       <Vision />
       {set.sample && set.goals.length ? (
         <Row style={{ flexWrap: 'wrap' }} gap={6}>
-          <T v="small">These are example goals.</T>
+          <T v="small">These are example goals. Your first own goal replaces them.</T>
           <LinkBtn title="Clear the examples" onPress={() => updateSet((s) => { s.goals = []; s.sample = false; })} />
         </Row>
       ) : null}

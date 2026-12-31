@@ -3,7 +3,7 @@ import { Linking, View } from 'react-native';
 import { useTheme } from '../theme';
 import { useAuth } from '../auth';
 import { useBilling } from '../billing';
-import { removeAccountData, useNav } from '../store';
+import { removeAccountData, useNav, useStore } from '../store';
 import { LINKS } from '../config';
 import { Btn, Card, ConfirmLink, Input, LinkBtn, Row, Screen, T } from '../components';
 
@@ -12,6 +12,7 @@ export default function Account() {
   const { user, mode, signOut, updateName, deleteAccount } = useAuth();
   const { premium, plan, plans, restore, manageUrl, mode: billMode, endPreview } = useBilling();
   const { openPaywall } = useNav();
+  const { stopSaving } = useStore();
   const [name, setName] = useState(user.name);
   const [msg, setMsg] = useState('');
   useEffect(() => setName(user.name), [user.name]);
@@ -80,7 +81,7 @@ export default function Account() {
       <Card>
         <T v="h3">Your data</T>
         <T v="small">
-          Your planner, journal and gratitude are stored on this phone. Your account holds only your name, email and plan. The AI coaches receive a short summary of your goals, habits and week, never your journal.
+          Your planner, journal and gratitude are stored on this phone. Your account holds only your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to Anthropic, the company that runs the AI. Your journal, gratitude and year review never leave your phone.
         </T>
         <Row gap={18} style={{ flexWrap: 'wrap' }}>
           <LinkBtn title="Privacy Policy" onPress={() => Linking.openURL(LINKS.privacy)} color={th.mute} />
@@ -100,10 +101,11 @@ export default function Account() {
             setMsg('');
             try {
               const uid = user.id;
-              await deleteAccount();
-              // Also wipe this account's planner from the phone (after the last save has run).
-              // Runs twice in case a last save lands just after the first wipe.
-              [700, 2000].forEach((ms) => setTimeout(() => removeAccountData(uid).catch(() => {}), ms));
+              // Once the account is deleted, wipe its planner from this phone and save nothing more.
+              await deleteAccount(async () => {
+                stopSaving();
+                await removeAccountData(uid).catch(() => {});
+              });
             } catch (e) {
               setMsg(e.message);
             }
