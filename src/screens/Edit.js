@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 import { areaColor, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
@@ -149,20 +149,28 @@ export default function Edit() {
         <LinkBtn title="Progress, milestones and due dates are on Goals →" onPress={() => setTab('Goals')} color={th.mute} />
       </Section>
 
-      <Section title="Daily targets">
+      <Section title="Daily targets" sub="Switch off any you don’t want on Today.">
         {set.trackers.map((tr) => (
-          <Row key={tr.id} style={{ justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
+          <Row key={tr.id} gap={12} style={{ justifyContent: 'space-between' }}>
+            <Switch
+              value={tr.on !== false}
+              onValueChange={(v) => updateSet((s) => { const x = s.trackers.find((q) => q.id === tr.id); if (x) x.on = v; })}
+              accessibilityLabel={`Show ${tr.name} on Today`}
+              trackColor={{ false: th.cell, true: th.rose }}
+              thumbColor={th.bg}
+              activeThumbColor={th.bg}
+            />
+            <View style={{ flex: 1, opacity: tr.on === false ? 0.45 : 1 }}>
               <T>{tr.name}</T>
-              <T v="small">{tr.unit} a day{tr.id === 'water' ? ` · ${thousands(tr.goal * tr.litresPer * 1000)} ml` : ''}</T>
+              <T v="small">{tr.on === false ? 'Hidden from Today' : `${tr.unit} a day${tr.id === 'water' ? ` · ${thousands(tr.goal * tr.litresPer * 1000)} ml` : ''}`}</T>
             </View>
-            <NumberField
+            {tr.on === false ? null : <NumberField
               value={tr.goal}
               min={1}
               style={{ width: 90 }}
               accessibilityLabel={`${tr.name} goal`}
               onChange={(v) => updateSet((s) => { const x = s.trackers.find((q) => q.id === tr.id); if (x) x.goal = Math.max(1, Math.round(v)); })}
-            />
+            />}
           </Row>
         ))}
       </Section>

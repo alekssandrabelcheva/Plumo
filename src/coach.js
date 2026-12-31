@@ -38,8 +38,8 @@ export function buildContext(set, days) {
   }
 
   const log = getDay(days, t);
-  const trs = set.trackers.map((tr) => `${tr.name} ${log.tr[tr.id] || 0}/${tr.goal} ${tr.unit}`);
-  lines.push(`Today's trackers: ${trs.join(', ')}`);
+  const trs = set.trackers.filter((tr) => tr.on !== false).map((tr) => `${tr.name} ${log.tr[tr.id] || 0}/${tr.goal} ${tr.unit}`);
+  if (trs.length) lines.push(`Today's trackers: ${trs.join(', ')}`);
   const tops = log.top.filter((x) => x.t.trim()).map((x) => `${x.t.trim()}${x.d ? ' (done)' : ''}`);
   if (tops.length) lines.push(`Today's top three: ${tops.join('; ')}`);
 

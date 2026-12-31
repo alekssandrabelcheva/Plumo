@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { areaColor, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { AreaDot, Btn, Card, Chip, RemoveBtn, DateNav, Input, LinkBtn, ProgressBar, Row, Screen, T, Tick } from '../components';
-import { activityStreak, addDays, daysSince, fmtDay, getDay, isDue, nid, overdue, thousands, today, yearInfo } from '../utils';
+import { activeTrackers, activityStreak, addDays, daysSince, fmtDay, getDay, isDue, nid, overdue, thousands, today, yearInfo } from '../utils';
 
 function Section({ title, right, children }) {
   return (
@@ -259,12 +259,14 @@ export default function Today() {
         })}
       </Section>
 
-      <Card>
-        <T v="h3">Trackers</T>
-        {set.trackers.map((tr) => (
-          <Tracker key={tr.id} t={tr} count={log.tr[tr.id] || 0} add={(n) => addTr(tr.id, n)} />
-        ))}
-      </Card>
+      {activeTrackers(set).length ? (
+        <Card>
+          <T v="h3">Trackers</T>
+          {activeTrackers(set).map((tr) => (
+            <Tracker key={tr.id} t={tr} count={log.tr[tr.id] || 0} add={(n) => addTr(tr.id, n)} />
+          ))}
+        </Card>
+      ) : null}
 
       <Section title="Energy" right={<T v="small">{log.en ? `${log.en} of 10` : ''}</T>}>
         <Row gap={3}>

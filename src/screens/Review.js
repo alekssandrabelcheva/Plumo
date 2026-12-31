@@ -68,7 +68,7 @@ export default function Review() {
           <Num n={st.bestStreak} label="longest streak, in days" />
           <Num n={`${st.goalsDone} of ${st.goals}`} label="goals reached" />
           <Num n={big(st.water)} label="litres of water" />
-          <Num n={big(st.reading)} label="pages read" />
+          {(set.trackers.find((t) => t.id === 'reading') || {}).on !== false || st.reading > 0 ? <Num n={big(st.reading)} label="pages read" /> : null}
           <Num n={big(st.steps)} label="steps" />
           <Num n={st.journal} label={st.journal === 1 ? 'journal entry' : 'journal entries'} />
         </View>

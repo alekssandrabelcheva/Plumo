@@ -205,11 +205,12 @@ export function migrate(input) {
       }))
     : d.goals;
 
-  // Trackers: keep saved goals, add any tracker that's missing, refresh fixed fields.
+  // Trackers: keep saved goals and on/off, add any tracker that's missing, refresh fixed fields.
+  // `on` was added later: trackers saved before it stay shown.
   const savedT = arr(s.trackers) ? s.trackers.filter(obj) : [];
   s.trackers = DEFAULT_TRACKERS.map((t) => {
     const m = savedT.find((x) => x.id === t.id);
-    return { ...t, goal: m && num(m.goal, 0) > 0 ? m.goal : t.goal };
+    return { ...t, goal: m && num(m.goal, 0) > 0 ? m.goal : t.goal, on: m && typeof m.on === 'boolean' ? m.on : true };
   });
 
   s.people = arr(s.people)
@@ -337,6 +338,16 @@ export function tracker(set, id) {
   return set.trackers.find((t) => t.id === id);
 }
 
+// The trackers shown on Today.
+export function activeTrackers(set) {
+  return set.trackers.filter((t) => t.on !== false);
+}
+
+// Does a habit or goal look like it's about reading? Used to offer the daily pages tracker.
+export function isReading(text) {
+  return /\b(read|reading|reader|books?|pages?|novels?)\b/i.test(text || '');
+}
+
 export const MOODS = ['Rough', 'Meh', 'Okay', 'Good', 'Great'];
 
 // Medals are worked out from the data, never stored.
@@ -359,6 +370,11 @@ export function weekMedals(set, days, mon) {
     { id: 'habits', name: 'Habit hero', icon: '⭐', value: Math.round(habitRate * 100), need: 80, how: '80% of habit check-ins' },
     { id: 'reflect', name: 'Reflective', icon: '🕯️', value: checked ? 1 : 0, need: 1, how: 'weekly check-in done' },
   ];
+  // No medal for a tracker that's switched off.
+  for (let i = medals.length - 1; i >= 0; i -= 1) {
+    const t = tracker(set, medals[i].id);
+    if (t && t.on === false) medals.splice(i, 1);
+  }
   medals.forEach((m) => {
     m.earned = m.value >= m.need;
     m.progress =

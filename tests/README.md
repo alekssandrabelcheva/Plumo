@@ -13,6 +13,7 @@ Browser tests drive the web build with Playwright (Chromium).
 | `interact2.js` | Today, Week, Goals interactions on a Premium preview account |
 | `review.js` | December pop-up, snooze, year review, rollover to the next year (`node review.js <dir> free` for the free plan) |
 | `remove.js` | One-tap remove and Undo |
+| `reading.js` | Reading target shown only when a reading habit or goal is chosen; on/off switch in Edit |
 
 Unit tests: `cp src/utils.js tests/utils-copy.mjs && TZ=Europe/Athens node tests/utils.test.mjs`
 

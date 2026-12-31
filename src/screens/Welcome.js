@@ -8,7 +8,7 @@ import { useBilling } from '../billing';
 import { FREE } from '../config';
 import { GOAL_IDEAS, HABIT_IDEAS, WORDS } from '../suggestions';
 import { AreaPicker, Btn, Chip, Dot, Input, LinkBtn, NumberField, Row, T, Tick } from '../components';
-import { nid, thousands } from '../utils';
+import { isReading, nid, thousands } from '../utils';
 
 const STEPS = ['hello', 'word', 'habits', 'goals', 'trackers', 'done'];
 
@@ -66,6 +66,11 @@ export default function Welcome({ again, newYear, onClose }) {
   const [gTarget, setGTarget] = useState('');
   const [gUnit, setGUnit] = useState('');
   const step = STEPS[i];
+  // Pages a day only matters to someone who picked a reading habit or goal.
+  const wantsReading = [...habits.map((h) => h.name), ...goals.map((g) => `${g.title} ${g.unit}`)].some(isReading);
+  const shownTrackers = trackers.filter((t) => t.id !== 'reading' || wantsReading);
+  const trackerNames = shownTrackers.map((t) => t.name.toLowerCase());
+  const trackerList = trackerNames.length > 1 ? `${trackerNames.slice(0, -1).join(', ')} and ${trackerNames.at(-1)}` : trackerNames[0] || '';
   const maxH = premium ? Infinity : FREE.habits;
   const maxG = premium ? Infinity : FREE.goals;
   const areaCol = (id) => areaColor((set.areas.find((a) => a.id === id) || set.areas[0]).c, th);
@@ -109,7 +114,11 @@ export default function Welcome({ again, newYear, onClose }) {
         s.statement = '';
         s.vision = {};
       }
-      s.trackers = s.trackers.map((t) => ({ ...t, goal: (trackers.find((x) => x.id === t.id) || t).goal }));
+      s.trackers = s.trackers.map((t) => ({
+        ...t,
+        goal: (trackers.find((x) => x.id === t.id) || t).goal,
+        on: t.id === 'reading' ? wantsReading : t.on !== false,
+      }));
       s.onboarded = true;
     });
     onClose && onClose();
@@ -219,7 +228,7 @@ export default function Welcome({ again, newYear, onClose }) {
       <View style={{ gap: 14 }}>
         <T v="h2">Daily targets</T>
         <T mute>What counts as a good day? You’ll tap these up on Today.</T>
-        {trackers.map((t) => (
+        {shownTrackers.map((t) => (
           <Row key={t.id} style={{ justifyContent: 'space-between', borderBottomWidth: 0.5, borderBottomColor: th.line, paddingVertical: 6 }}>
             <View style={{ flex: 1 }}>
               <T>{t.name}</T>
@@ -249,7 +258,7 @@ export default function Welcome({ again, newYear, onClose }) {
           )}
         </Text>
         <T mute style={{ fontSize: 17 }}>
-          {habits.length} {habits.length === 1 ? 'habit' : 'habits'}, {goals.length} {goals.length === 1 ? 'goal' : 'goals'}, and daily targets for water, reading and steps.
+          {habits.length} {habits.length === 1 ? 'habit' : 'habits'}, {goals.length} {goals.length === 1 ? 'goal' : 'goals'}, and daily targets for {trackerList}.
         </T>
         <View style={{ gap: 6 }}>
           {habits.map((h) => (
