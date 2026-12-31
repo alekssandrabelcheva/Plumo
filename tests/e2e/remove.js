@@ -13,7 +13,7 @@ const assert = require('assert');
     localStorage.setItem('plumo.data.local-t', JSON.stringify({ set: { year: 2027, onboarded: true, sample: false, word: 'Bloom',
       habits: [{ id: 'h1', name: 'Stretch', area: 'a2' }, { id: 'h2', name: 'Read', area: 'a4' }],
       goals: [{ id: 'g1', title: 'Swim', area: 'a2', cur: 2, target: 10, unit: 'lessons', due: '2027-12-31', ms: [{ id: 'm1', t: 'Buy goggles', d: false }] }, { id: 'g2', title: 'Save', area: 'a5', cur: 0, target: 5, unit: 'k', due: '2027-12-31', ms: [] }],
-      people: [{ id: 'p1', name: 'Mum', every: 7, last: null }] }, days: {} }));
+      people: [{ id: 'p1', name: 'Mum', every: 7, last: null }], today: { one: true, energy: true, areas: false, calm: false, people: true } }, days: {} }));
   });
   await p.reload(); await p.getByText('Year of').waitFor();
   await p.getByLabel('Add and edit habits, goals and targets').click(); await p.getByText('Edit your plan').waitFor();

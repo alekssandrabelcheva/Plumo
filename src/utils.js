@@ -173,11 +173,10 @@ export function migrate(input) {
   // Data saved before plan years existed was all for 2027.
   s.year = Number.isInteger(s.year) && s.year > 2000 && s.year < 3000 ? s.year : obj(input) && Object.keys(input).length ? 2027 : d.year;
   s.reviews = obj(s.reviews) ? s.reviews : {};
-  // Today page sections were added later: accounts saved before them keep every section on.
-  const old = obj(input) && Object.keys(input).length > 0;
+  // Today page sections were added later; accounts without them get the light start.
   const savedToday = obj(s.today) ? s.today : {};
   s.today = Object.fromEntries(
-    TODAY_SECTIONS.map((x) => [x.id, typeof savedToday[x.id] === 'boolean' ? savedToday[x.id] : old && !obj(s.today) ? true : x.start])
+    TODAY_SECTIONS.map((x) => [x.id, typeof savedToday[x.id] === 'boolean' ? savedToday[x.id] : x.start])
   );
   for (const k of Object.keys(s.reviews)) {
     const r = obj(s.reviews[k]) ? s.reviews[k] : {};
