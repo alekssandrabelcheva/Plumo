@@ -26,6 +26,27 @@ Your planner lives on your phone, with a backup and sync that is encrypted on th
 > Install the build it gives you, then open it instead of Expo Go. On iPhone, the HealthKit capability must be
 > enabled for the bundle id in your Apple Developer account (EAS does this for you when it manages signing).
 
+## Try it on your iPhone without a paid Apple Developer account
+
+**Option A: Expo Go (no Mac needed).** Follow "Run it on your phone" above. Everything works except Apple Health.
+
+**Option B: your own build with a free Apple ID (needs a Mac with Xcode).** This includes Apple Health. The app
+stops opening after 7 days; run step 4 again to renew it.
+1. Install Xcode from the Mac App Store, open it once, and sign in with your Apple ID (Xcode → Settings → Accounts).
+2. In `app.json`, change `com.yourname.plumo` to something unique, e.g. `com.<yourname>.plumo`.
+3. On the iPhone: Settings → Privacy & Security → Developer Mode → on (the phone restarts). Connect it with a cable.
+4. In this folder:
+   ```bash
+   npm install
+   EXPO_PUBLIC_ALLOW_PREVIEW=1 npx expo run:ios --device --configuration Release
+   ```
+   If Xcode asks for a signing team, open `ios/Plumo.xcworkspace`, pick the Plumo target → Signing & Capabilities →
+   Team → your "(Personal Team)", then run the command again.
+5. On the iPhone: Settings → General → VPN & Device Management → your Apple ID → Trust.
+
+Without keys in `src/config.js` the app runs in preview mode: sign-up, Premium and backup are simulated on the
+phone, and the coaches need the coach server. Remote push isn't used (reminders are local), so a free Apple ID works.
+
 ## How it works
 
 - **Welcome setup**: new accounts pick a word for the year, habits, goals and daily targets (or skip).
