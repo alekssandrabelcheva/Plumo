@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -23,8 +24,11 @@ import Edit from './src/screens/Edit';
 import Customise from './src/screens/Customise';
 import Backup, { SyncGate } from './src/screens/Backup';
 import { SyncProvider } from './src/sync';
+import { RemindersProvider } from './src/reminders';
+import { HealthProvider } from './src/health';
 import Welcome from './src/screens/Welcome';
 import Review from './src/screens/Review';
+import QuickAdd from './src/screens/QuickAdd';
 import { addDays, reviewDue, today } from './src/utils';
 import { AUTH_MODE, AuthProvider, useAuth } from './src/auth';
 import { BILLING_MODE, BillingProvider } from './src/billing';
@@ -36,13 +40,13 @@ const SHEETS = ['Edit', 'Customise'];
 
 function Header() {
   const th = useTheme();
-  const { tab, setTab, open, back } = useNav();
+  const { tab, open, back } = useNav();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const inTabs = TABS.includes(tab);
   const initial = (user.name || user.email || '?').trim().charAt(0).toUpperCase();
   return (
-    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 20, backgroundColor: th.bg, borderBottomWidth: 0.5, borderBottomColor: th.line }}>
+    <View style={{ paddingTop: insets.top + 6, paddingBottom: 4, paddingHorizontal: 20, backgroundColor: th.bg, borderBottomWidth: 0.5, borderBottomColor: th.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={{ fontFamily: F.serif, fontSize: 24, color: th.ink }}>Plumo</Text>
         {inTabs ? (
@@ -65,34 +69,69 @@ function Header() {
           </Pressable>
         )}
       </View>
-      {inTabs ? <View style={{ flexDirection: 'row', gap: 22 }} accessibilityRole="tablist">
-        {TABS.map((t) => {
-          const on = t === tab;
-          return (
-            <Pressable
-              key={t}
-              onPress={() => setTab(t)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              aria-selected={on}
-              style={{ minHeight: 44, justifyContent: 'center', borderBottomWidth: 1.5, borderBottomColor: on ? th.ink : 'transparent' }}
-            >
-              <Text style={{ fontFamily: F.sansMed, fontSize: 15, color: on ? th.ink : th.mute }}>{t}</Text>
-            </Pressable>
-          );
-        })}
-      </View> : null}
     </View>
   );
+}
+
+const TAB_ICON = {
+  Today: (c) => <><Circle cx="12" cy="12" r="4" stroke={c} strokeWidth={1.6} fill="none" /><Path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" stroke={c} strokeWidth={1.6} strokeLinecap="round" /></>,
+  Week: (c) => <><Rect x="3.5" y="5" width="17" height="15" rx="2.5" stroke={c} strokeWidth={1.6} fill="none" /><Line x1="3.5" y1="9.5" x2="20.5" y2="9.5" stroke={c} strokeWidth={1.6} /><Line x1="8" y1="3" x2="8" y2="6.5" stroke={c} strokeWidth={1.6} strokeLinecap="round" /><Line x1="16" y1="3" x2="16" y2="6.5" stroke={c} strokeWidth={1.6} strokeLinecap="round" /></>,
+  Goals: (c) => <><Circle cx="12" cy="12" r="8" stroke={c} strokeWidth={1.6} fill="none" /><Circle cx="12" cy="12" r="4.2" stroke={c} strokeWidth={1.6} fill="none" /><Circle cx="12" cy="12" r="1" fill={c} /></>,
+  Journal: (c) => <><Path d="M6 3.5h10.5A1.5 1.5 0 0 1 18 5v15.5H7.5A1.5 1.5 0 0 1 6 19V3.5z" stroke={c} strokeWidth={1.6} fill="none" strokeLinejoin="round" /><Line x1="9.5" y1="8" x2="14.5" y2="8" stroke={c} strokeWidth={1.6} strokeLinecap="round" /><Line x1="9.5" y1="11.5" x2="14.5" y2="11.5" stroke={c} strokeWidth={1.6} strokeLinecap="round" /></>,
+};
+
+// Tabs at the bottom, where a thumb reaches them, with + in the middle for quick notes.
+function TabBar({ onAdd }) {
+  const th = useTheme();
+  const insets = useSafeAreaInsets();
+  const { tab, setTab } = useNav();
+  const item = (t) => {
+    const on = t === tab;
+    const c = on ? th.ink : th.mute;
+    return (
+      <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={t}
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, gap: 2 }}>
+        <Svg width={22} height={22} viewBox="0 0 24 24">{TAB_ICON[t](c)}</Svg>
+        <Text style={{ fontFamily: on ? F.sansMed : F.sans, fontSize: 11, color: c }}>{t}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: Math.max(insets.bottom, 6), paddingTop: 4, backgroundColor: th.bg, borderTopWidth: 0.5, borderTopColor: th.line }}>
+      {TABS.slice(0, 2).map(item)}
+      <View style={{ flex: 1, alignItems: 'center' }}>
+        <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add: a thought, gratitude, a habit tick or water" hitSlop={6}
+          style={({ pressed }) => [{ width: 46, height: 46, borderRadius: 23, backgroundColor: th.fill, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}>
+          <Svg width={22} height={22} viewBox="0 0 24 24"><Path d="M12 5v14M5 12h14" stroke={th.onRose} strokeWidth={2} strokeLinecap="round" /></Svg>
+        </Pressable>
+      </View>
+      {TABS.slice(2).map(item)}
+    </View>
+  );
+}
+
+// Android: the tab bar steps aside while the keyboard is open.
+function useKeyboardOpen() {
+  const [openKb, setOpenKb] = React.useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const a = Keyboard.addListener('keyboardDidShow', () => setOpenKb(true));
+    const b = Keyboard.addListener('keyboardDidHide', () => setOpenKb(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  return openKb;
 }
 
 function Shell() {
   const th = useTheme();
   const { tab, setTab, back, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen } = useNav();
   const { set } = useStore();
-  // Android back: close an open page, then go to Today, then leave the app.
+  const [adding, setAdding] = React.useState(false);
+  const kbOpen = useKeyboardOpen();
+  // Android back: close the + sheet or an open page, then go to Today, then leave the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (adding) { setAdding(false); return true; }
       if (!set.onboarded || welcomeAgain || welcomeNewYear) return false;
       if (SHEETS.includes(tab)) return false; // the page asks about unsaved changes itself
       if (!TABS.includes(tab)) { back(); return true; }
@@ -100,7 +139,7 @@ function Shell() {
       return false;
     });
     return () => sub.remove();
-  }, [tab, set.onboarded, welcomeAgain, welcomeNewYear, back, setTab]);
+  }, [tab, set.onboarded, welcomeAgain, welcomeNewYear, back, setTab, adding]);
   if (!set.onboarded) return <Welcome />;
   if (welcomeAgain) return <Welcome again onClose={() => { setWelcomeAgain(false); setTab('Today'); }} />;
   if (welcomeNewYear) return <Welcome newYear onClose={() => { setWelcomeNewYear(false); setTab('Today'); }} />;
@@ -114,20 +153,22 @@ function Shell() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="height" enabled={Platform.OS === 'android'}>
         <Active />
       </KeyboardAvoidingView>
-      {SHEETS.includes(tab) ? null : <UndoBar />}
+      {TABS.includes(tab) && !kbOpen ? <TabBar onAdd={() => setAdding(true)} /> : null}
+      {SHEETS.includes(tab) ? null : <UndoBar above={TABS.includes(tab) ? 60 : 0} />}
+      {adding ? <QuickAdd onClose={() => setAdding(false)} /> : null}
       {!promptSeen && reviewDue(set) && tab !== 'Review' ? <ReviewPrompt /> : null}
     </View>
   );
 }
 
 // After a removal: a small bar with Undo, for 5 seconds.
-function UndoBar() {
+function UndoBar({ above = 0 }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
   const { undo, undoRemove } = useStore();
   if (!undo) return null;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 12) + 8, alignItems: 'center', paddingHorizontal: 16 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 12) + 8 + above, alignItems: 'center', paddingHorizontal: 16 }}>
       <View
         accessibilityLiveRegion="polite"
         style={{ flexDirection: 'row', alignItems: 'center', gap: 16, maxWidth: 420, width: '100%', backgroundColor: th.ink, borderRadius: 14, paddingLeft: 18, paddingRight: 6, minHeight: 50 }}
@@ -243,7 +284,11 @@ function Gate() {
       <SyncProvider>
         <SyncGate>
           <NavProvider>
-            <SafeShell />
+            <HealthProvider>
+              <RemindersProvider>
+                <SafeShell />
+              </RemindersProvider>
+            </HealthProvider>
           </NavProvider>
         </SyncGate>
       </SyncProvider>

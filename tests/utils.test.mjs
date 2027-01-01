@@ -17,7 +17,7 @@ const v1 = { word: 'Bloom', statement: 'x', vision: { a1: 'lead' }, sample: fals
   areas: [{ id: 'a1', name: 'Work', c: 0 }, { id: 'a2', name: 'Health', c: 1 }, { id: 'a3', name: 'Love', c: 2 }, { id: 'a4', name: 'Growth', c: 3 }, { id: 'a5', name: 'Money', c: 4 }],
   habits: [{ id: 'h9', name: 'Yoga', area: 'a2' }], goals: [{ id: 'g9', title: 'Save', area: 'a5', cur: 10, target: 100, unit: '€', due: '2027-06-30', ms: [] }] };
 const m = U.migrate(v1);
-assert.equal(m.trackers.length, 3); assert.deepEqual(m.people, []); assert.equal(m.calm.length, 3); assert.deepEqual(m.checkins, {});
+assert.equal(m.trackers.length, 6); assert.deepEqual(m.trackers.filter((t) => t.on).map((t) => t.id), ['water', 'reading', 'steps']); assert.deepEqual(m.people, []); assert.equal(m.calm.length, 3); assert.deepEqual(m.checkins, {});
 assert.equal(m.word, 'Bloom'); assert.equal(m.areas[0].name, 'Work'); assert.equal(m.habits[0].name, 'Yoga'); assert.equal(m.goals[0].cur, 10);
 ok('migrate() opens a first-version blob and keeps its data');
 assert.equal(U.migrate(null).habits.length, 3); assert.equal(U.migrate(null).onboarded, false); assert.equal(U.migrate({ word: 'x' }).onboarded, true); ok('migrate(null) gives defaults');

@@ -8,6 +8,7 @@ import { Card, Chip, Screen, T } from '../components';
 import { askCoach, buildContext, COACH_URL, COACHES } from '../coach';
 import { useBilling } from '../billing';
 import { useAuth } from '../auth';
+import { HEALTH_TRACKERS, useHealth } from '../health';
 import { Locked } from '../components';
 
 // No coach server configured. Developers get the steps; everyone else a calm note.
@@ -69,6 +70,9 @@ export default function Coaches() {
   const th = useTheme();
   const insets = useSafeAreaInsets();
   const { set, days } = useStore();
+  const health = useHealth();
+  // Numbers that may come from Health stay on the phone unless the person allowed coaches to see them.
+  const hide = health && health.on && !health.coach ? HEALTH_TRACKERS : [];
   const { coach, setCoach } = useNav();
   const [chats, setChats] = useState({ goals: [], food: [], week: [] }); // in memory only
   const [text, setText] = useState('');
@@ -115,7 +119,7 @@ export default function Coaches() {
     setErr('');
     setBusy(true);
     try {
-      const reply = await askCoach(id, next, buildContext(set, days), await token());
+      const reply = await askCoach(id, next, buildContext(set, days, hide), await token());
       setChats((c) => ({ ...c, [id]: [...(c[id] || []), { role: 'assistant', content: reply }] }));
     } catch (e) {
       setErr("Couldn't reach your coach just now. Check the coach server is running and try again.");

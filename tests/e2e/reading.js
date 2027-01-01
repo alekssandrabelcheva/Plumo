@@ -31,7 +31,7 @@ run('reading', async () => {
     console.log(`✓ ${pickReading ? 'reading habit' : 'no reading'}: Today page step and Today ${pickReading ? 'show' : 'hide'} Reading`);
     if (!pickReading) {
       await p.getByRole('button', { name: 'Customise Today', exact: true }).click();
-      await p.getByText('Hidden from Today').waitFor();
+      await sw('Reading').getByText('Hidden from Today').waitFor();
       await sw('Reading').click();
       await p.getByText('pages a day').waitFor();
       assert.equal(await sw('Reading').isChecked(), true);

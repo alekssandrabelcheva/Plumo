@@ -75,7 +75,8 @@ export default function Welcome({ again, newYear, onClose }) {
   const wantsReading = [...habits.map((h) => h.name), ...goals.map((g) => `${g.title} ${g.unit}`)].some(isReading);
   // The reading target follows the choices above until it's switched by hand.
   const trackerOn = (t) => (t.id === 'reading' && !readingTouched && !again ? wantsReading : t.on !== false);
-  const shownTrackers = trackers.filter((t) => t.id !== 'reading' || wantsReading || t.on !== false);
+  // Exercise, Sleep and Mindful minutes stay out of the first setup (they're for Apple Health / Health Connect).
+  const shownTrackers = trackers.filter((t) => (t.id !== 'reading' || wantsReading || t.on !== false) && (t.start !== false || t.on === true));
   const onTrackers = shownTrackers.filter(trackerOn);
   const trackerNames = onTrackers.map((t) => t.name.toLowerCase());
   const trackerList = trackerNames.length > 1 ? `${trackerNames.slice(0, -1).join(', ')} and ${trackerNames.at(-1)}` : trackerNames[0] || '';

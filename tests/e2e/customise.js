@@ -42,7 +42,7 @@ run('customise', async () => {
   assert(await p.getByRole('radio', { name: 'Career 3 of 5' }).isVisible());
   s = await set();
   assert.deepEqual(s.today, { one: true, energy: false, areas: true, calm: false, people: true });
-  assert.deepEqual(s.trackers.map((t) => [t.id, t.on !== false, t.goal]), [['water', true, 8], ['reading', true, 30], ['steps', false, 8000]]);
+  assert.deepEqual(s.trackers.map((t) => [t.id, t.on !== false, t.goal]), [['water', true, 8], ['reading', true, 30], ['steps', false, 8000], ['move', false, 30], ['sleep', false, 8], ['mindful', false, 10]]);
   await shot(p, 'customise-today', true);
   console.log('✓ Save: “Today page updated”; Today hides Energy and Steps, shows People, Life areas rating, new goals');
   await p.getByRole('button', { name: 'Undo', exact: true }).click(); await p.getByText('Energy', { exact: true }).waitFor();

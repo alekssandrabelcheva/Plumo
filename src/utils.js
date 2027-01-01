@@ -102,6 +102,10 @@ export const DEFAULT_TRACKERS = [
   { id: 'water', name: 'Water', unit: 'glasses', goal: 6, step: 1, max: 40, big: 2, bigLabel: 'bottle 0.5 L', litresPer: 0.25 },
   { id: 'reading', name: 'Reading', unit: 'pages', goal: 20, step: 5, max: 2000 },
   { id: 'steps', name: 'Steps', unit: 'steps', goal: 8000, step: 1000, max: 150000 },
+  // Added with Apple Health / Health Connect. Off until the person turns them on (start: false).
+  { id: 'move', name: 'Exercise', unit: 'minutes', goal: 30, step: 5, max: 1440, start: false },
+  { id: 'sleep', name: 'Sleep', unit: 'hours', goal: 8, step: 0.5, max: 24, dec: true, start: false },
+  { id: 'mindful', name: 'Mindful minutes', unit: 'minutes', goal: 10, step: 5, max: 1440, start: false },
 ];
 
 export const DEFAULT_CALM = [
@@ -149,7 +153,7 @@ export function defaults(year = planYearFor()) {
     reviews: {}, // year -> { answers, word, snooze, done, goals }
     sample: true,
     onboarded: false, // false until the welcome setup is finished or skipped
-    trackers: DEFAULT_TRACKERS.map((t) => ({ ...t })),
+    trackers: DEFAULT_TRACKERS.map((t) => ({ ...t, on: t.start !== false })),
     people: [],
     calm: DEFAULT_CALM.map((c) => ({ ...c })),
     checkins: {},
@@ -261,11 +265,13 @@ export function migrate(input) {
     : d.goals;
 
   // Trackers: keep saved goals and on/off, add any tracker that's missing, refresh fixed fields.
-  // `on` was added later: trackers saved before it stay shown.
+  // `on` was added later: trackers saved before it stay shown. Trackers added later still
+  // (Exercise, Sleep, Mindful minutes, start: false) arrive switched off.
   const savedT = arr(s.trackers) ? s.trackers.filter(obj) : [];
   s.trackers = DEFAULT_TRACKERS.map((t) => {
     const m = savedT.find((x) => x.id === t.id);
-    return { ...t, goal: m && num(m.goal, 0) > 0 ? m.goal : t.goal, on: m && typeof m.on === 'boolean' ? m.on : true };
+    const on = m && typeof m.on === 'boolean' ? m.on : t.start !== false;
+    return { ...t, goal: m && num(m.goal, 0) > 0 ? m.goal : t.goal, on };
   });
 
   s.people = arr(s.people)
@@ -685,6 +691,7 @@ export function yearModel(set, days, year, by, t = today()) {
   let enSum = 0;
   let enN = 0;
   let total = 0;
+  let logged = 0;
   let run = 0;
   let bestRun = 0;
   const tr = by.kind === 'tracker' ? tracker(set, by.id) : null;
@@ -704,7 +711,7 @@ export function yearModel(set, days, year, by, t = today()) {
       if (v != null) { enSum += v; enN += 1; }
     } else if (v >= 1) full += 1;
     else if (v > 0) some += 1;
-    if (tr) total += log.tr[tr.id] || 0;
+    if (tr) { total += log.tr[tr.id] || 0; if (log.tr[tr.id] > 0) logged += 1; }
     if (by.kind === 'habit') { run = v ? run + 1 : 0; bestRun = Math.max(bestRun, run); }
   }
   let summary;
@@ -720,7 +727,9 @@ export function yearModel(set, days, year, by, t = today()) {
   else if (by.kind === 'tracker' && tr) {
     summary = tr.id === 'water'
       ? `Water goal met on ${full} ${full === 1 ? 'day' : 'days'} · ${thousands(Math.round(total * (tr.litresPer || 0) * 10) / 10)} L of water this year.`
-      : `${tr.name} goal met on ${full} ${full === 1 ? 'day' : 'days'} · ${thousands(total)} ${tr.unit} this year.`;
+      : tr.id === 'sleep'
+        ? `Sleep goal met on ${full} ${full === 1 ? 'night' : 'nights'} · ${logged ? `${thousands(Math.round((total / logged) * 10) / 10)} hours a night on average` : 'no nights logged yet'}.`
+        : `${tr.name} goal met on ${full} ${full === 1 ? 'day' : 'days'} · ${thousands(total)} ${tr.unit} this year.`;
   } else summary = `Something logged on ${full} of ${n} ${n === 1 ? 'day' : 'days'}.`;
   return { cells, first, summary, counted: n, full, some };
 }

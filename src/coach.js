@@ -12,7 +12,9 @@ export const COACHES = [
 ];
 
 // A plain-text summary of the planner. Journal and gratitude text are NEVER included.
-export function buildContext(set, days) {
+// hide: tracker ids to leave out (numbers that may come from Apple Health / Health Connect
+// when the person hasn't allowed coaches to see them).
+export function buildContext(set, days, hide = []) {
   const t = today();
   const mon = monday(t);
   const area = (id) => (set.areas.find((a) => a.id === id) || {}).name || '';
@@ -38,7 +40,7 @@ export function buildContext(set, days) {
   }
 
   const log = getDay(days, t);
-  const trs = set.trackers.filter((tr) => tr.on !== false).map((tr) => `${tr.name} ${log.tr[tr.id] || 0}/${tr.goal} ${tr.unit}`);
+  const trs = set.trackers.filter((tr) => tr.on !== false && !hide.includes(tr.id)).map((tr) => `${tr.name} ${log.tr[tr.id] || 0}/${tr.goal} ${tr.unit}`);
   if (trs.length) lines.push(`Today's trackers: ${trs.join(', ')}`);
   if (log.top[0].t.trim()) lines.push(`The one thing that mattered today: ${log.top[0].t.trim()}`);
 

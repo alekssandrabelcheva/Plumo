@@ -1,0 +1,84 @@
+// Run: tests/unit.sh (copies the pure modules next to this file first)
+import assert from 'node:assert/strict';
+import { dayList, healthChanges, minutesByDay, sleepByDay, toTrackerValues, utcStamp } from './tmp/healthMath.mjs';
+import { cleanReminders, dayDone, planReminders, reminderText, shiftTime } from './tmp/reminderPlan.mjs';
+import { migrate, today, addDays } from './tmp/utils.mjs';
+import { buildContext } from './tmp/coach.mjs';
+
+let n = 0;
+const ok = (name, fn) => { fn(); n++; console.log('✓', name); };
+const H = (h, m = 0, day = 17) => new Date(2027, 2, day, h, m).getTime();
+
+ok('day list and UTC stamps', () => {
+  assert.deepEqual(dayList('2027-02-27', '2027-03-02'), ['2027-02-27', '2027-02-28', '2027-03-01', '2027-03-02']);
+  assert.match(utcStamp(new Date(2027, 2, 17)), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+  assert.equal(new Date(utcStamp(new Date(2027, 2, 17))).getTime(), new Date(2027, 2, 17).getTime());
+});
+ok('sleep: phone and watch overlap counted once, night goes to the wake-up day', () => {
+  const s = sleepByDay([[H(23, 0, 16), H(7, 0)], [H(23, 30, 16), H(6, 30)], [H(14), H(14, 30)]]);
+  assert.deepEqual(Object.keys(s), ['2027-03-17']);
+  assert.equal(s['2027-03-17'], 8.5);
+});
+ok('mindful minutes split at midnight', () => {
+  const m = minutesByDay([[H(23, 50, 16), H(0, 10)], [H(8), H(8, 15)]]);
+  assert.equal(m['2027-03-16'], 10); assert.equal(m['2027-03-17'], 25);
+});
+ok('only trackers that are on; water litres → glasses; caps', () => {
+  const set = migrate({ onboarded: true });
+  let v = toTrackerValues({ steps: 7342.4, water: 1.3, move: 41.6, sleep: 7.26, mindful: 12 }, set);
+  assert.deepEqual(v, { steps: 7342, water: 5 }, 'Exercise, Sleep, Mindful start off');
+  set.trackers.forEach((t) => (t.on = true));
+  v = toTrackerValues({ steps: 999999, water: 1.3, move: 41.6, sleep: 7.26, mindful: 12 }, set);
+  assert.deepEqual(v, { steps: 150000, water: 5, move: 42, sleep: 7.3, mindful: 12 });
+});
+ok('Health only raises numbers; a higher typed number stays', () => {
+  const set = migrate({ onboarded: true });
+  const days = { '2027-03-17': { tr: { steps: 12000, water: 2 } } };
+  const c = healthChanges({ '2027-03-17': { steps: 9000, water: 1 }, '2027-03-16': { steps: 5000 } }, set, days);
+  assert.deepEqual(c, { '2027-03-17': { water: 4 }, '2027-03-16': { steps: 5000 } });
+});
+ok('migration: new trackers arrive off for saved data, existing on/off kept', () => {
+  const old = migrate({ onboarded: true, trackers: [{ id: 'water', goal: 8, on: true }, { id: 'reading', on: false }, { id: 'steps', goal: 9000 }] });
+  const by = Object.fromEntries(old.trackers.map((t) => [t.id, t]));
+  assert.equal(by.water.goal, 8); assert.equal(by.reading.on, false); assert.equal(by.steps.on, true);
+  assert.equal(by.move.on, false); assert.equal(by.sleep.on, false); assert.equal(by.mindful.on, false);
+  assert.equal(by.sleep.dec, true); assert.equal(by.sleep.step, 0.5);
+  const again = migrate(JSON.parse(JSON.stringify({ ...old, trackers: old.trackers.map((t) => (t.id === 'sleep' ? { ...t, on: true } : t)) })));
+  assert.equal(again.trackers.find((t) => t.id === 'sleep').on, true, 'turned on stays on');
+});
+ok('a brand-new account: the new targets start off', () => {
+  const fresh = migrate(null);
+  assert.deepEqual(fresh.trackers.filter((t) => t.on).map((t) => t.id), ['water', 'reading', 'steps']);
+});
+ok('reminder settings are cleaned; times wrap round midnight', () => {
+  assert.deepEqual(cleanReminders(null).evening, { on: false, h: 21, m: 0 });
+  assert.deepEqual(cleanReminders({ morning: { on: 1, h: 30, m: 7 } }).morning, { on: true, h: 8, m: 5 });
+  assert.deepEqual(shiftTime(23, 50, 15), { h: 0, m: 5 }); assert.deepEqual(shiftTime(0, 0, -15), { h: 23, m: 45 });
+});
+ok('14 days planned; past times skipped; evening quiet when today is done', () => {
+  const set = migrate({ onboarded: true, habits: [{ id: 'a', name: 'Stretch' }, { id: 'b', name: 'Read' }] });
+  const t = today();
+  const [y, mo, d] = t.split('-').map(Number);
+  const s = { morning: { on: true, h: 8, m: 0 }, evening: { on: true, h: 21, m: 0 } };
+  const noon = new Date(y, mo - 1, d, 12, 0);
+  let plan = planReminders(s, set, {}, noon);
+  assert.equal(plan.length, 27, '13 mornings + 14 evenings');
+  assert.equal(plan[0].kind, 'evening'); assert.equal(plan[0].date, t);
+  const done = { [t]: { h: { a: true, b: true } } };
+  assert.equal(dayDone(set, done, t), true);
+  plan = planReminders(s, set, done, noon);
+  assert.equal(plan.length, 26); assert.equal(plan[0].date, addDays(t, 1));
+  const half = { [t]: { h: { a: true } } };
+  assert.equal(reminderText('evening', set, half, t, t).body, 'Still open: Read.');
+  assert.match(reminderText('morning', set, {}, t, t).body, /^What’s the one thing for today\? Then: Stretch, Read\.$|^Today: Stretch, Read\.$/);
+  assert.equal(planReminders({ morning: { on: false }, evening: { on: false } }, set, {}, noon).length, 0);
+});
+ok('coaches: Health numbers left out unless allowed', () => {
+  const set = migrate({ onboarded: true });
+  const days = { [today()]: { tr: { steps: 7342, water: 3, reading: 12 } } };
+  const all = buildContext(set, days);
+  assert.match(all, /Steps 7342\/8000 steps/); assert.match(all, /Water 3\/6 glasses/);
+  const hidden = buildContext(set, days, ['steps', 'water', 'move', 'sleep', 'mindful']);
+  assert.doesNotMatch(hidden, /Steps|Water/); assert.match(hidden, /Reading 12\/20 pages/);
+});
+console.log(`${n} health and reminder checks passed`);

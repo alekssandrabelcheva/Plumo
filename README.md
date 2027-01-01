@@ -16,10 +16,27 @@ Your planner lives on your phone, with a backup and sync that is encrypted on th
 
 > Expo Go must support SDK 58. If it says the project is incompatible, update Expo Go from the App Store or Play Store.
 
+> **Apple Health and Health Connect don't work in Expo Go**: reading health data needs Plumo's own app build
+> (a development build). Everything else, reminders included, works in Expo Go. To try Health on your phone:
+> ```bash
+> npm install -g eas-cli
+> eas build --profile development --platform ios      # or android; needs an Apple Developer account for iPhone
+> npx expo start --dev-client
+> ```
+> Install the build it gives you, then open it instead of Expo Go. On iPhone, the HealthKit capability must be
+> enabled for the bundle id in your Apple Developer account (EAS does this for you when it manages signing).
+
 ## How it works
 
 - **Welcome setup**: new accounts pick a word for the year, habits, goals and daily targets (or skip).
-- **Edit page** (the + at the top): add, rename and remove habits and goals, set daily targets, rename life areas,
+- **Tabs at the bottom** with a **+** in the middle: jot down a thought (to today's journal), something you're
+  grateful for, tick a habit or add a glass of water from any tab.
+- **Reminders** (Account): a morning and an evening notification, scheduled on the phone. The evening one stays quiet
+  when today is already filled in.
+- **Apple Health / Health Connect** (Account): steps, water, exercise, sleep and mindful minutes fill in the daily
+  targets. Read-only. A Health number fills in when it's higher than what's there. Coaches only see these numbers if
+  the person allows it.
+- **Edit page** (Edit at the top): add, rename and remove habits and goals, set daily targets, rename life areas,
   or run the welcome setup again.
 - **Plan year**: stored in the data as `year`. New accounts plan the current year, or next year if they sign up in December.
 - **Year in review**: from 1 December a pop-up invites people to review the year (numbers, then private reflection
@@ -100,7 +117,10 @@ Change the bundle id `com.yourname.plumo` in `app.json` first.
 
 ## Code map
 
-- `App.js`: fonts, providers, header and tabs
+- `App.js`: fonts, providers, header, bottom tab bar and the + sheet
+- `src/reminders.js`, `src/reminderPlan.js`: morning and evening reminders (expo-notifications)
+- `src/health.js`, `src/healthMath.js`: Apple Health (@kingstinct/react-native-healthkit) and Health Connect (react-native-health-connect)
+- `src/screens/QuickAdd.js`, `src/screens/Connected.js`: the + sheet; Reminders and Health cards on Account
 - `src/config.js`: prices, free-plan limits, keys and links
 - `src/auth.js`, `src/billing.js`: sign-up (Supabase) and subscriptions (RevenueCat), each with a preview mode
 - `src/vault.js`, `src/sync.js`, `src/merge.js`, `src/backupFile.js`, `src/screens/Backup.js`: encrypted backup and sync, backup file

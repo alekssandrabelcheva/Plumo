@@ -4,12 +4,14 @@ import { useTheme } from '../theme';
 import { Card, NumberField, Row, SwitchRow, T } from '../components';
 import { SheetPage, useDraft } from '../sheet';
 import { thousands, TODAY_SECTIONS } from '../utils';
+import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 
 // What shows on Today, and how much of each daily target. Opened from Today and from Edit.
 export default function Customise() {
   const th = useTheme();
   const d = useDraft();
   const s = d.draft;
+  const health = useHealth();
   const setTracker = (id, fn) => d.edit((x) => { const t = x.trackers.find((q) => q.id === id); if (t) fn(t); });
   // Today's order, top to bottom.
   const extras = ['energy', 'areas', 'calm', 'people', 'one'].map((id) => TODAY_SECTIONS.find((x) => x.id === id));
@@ -32,7 +34,7 @@ export default function Customise() {
           const on = tr.on !== false;
           return (
             <View key={tr.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: on ? 8 : 0 }}>
-              <SwitchRow label={tr.name} sub={on ? `${tr.unit} a day` : 'Hidden from Today'} value={on} onValueChange={(v) => setTracker(tr.id, (x) => (x.on = v))} />
+              <SwitchRow label={tr.name} sub={on ? `${tr.unit} a day${health && health.on && HEALTH_TRACKERS.includes(tr.id) ? ` · from ${HEALTH_NAME}` : ''}` : 'Hidden from Today'} value={on} onValueChange={(v) => setTracker(tr.id, (x) => (x.on = v))} />
               {on ? (
                 <Row gap={12}>
                   <T v="small" style={{ flex: 1 }}>

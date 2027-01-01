@@ -3,6 +3,7 @@ import { Keyboard, Pressable, Text, View } from 'react-native';
 import { areaColor, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { BackupNudge } from './Backup';
+import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 import { AreaDot, Btn, Card, Chip, DateNav, Input, LinkBtn, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { activeTrackers, activityStreak, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, isDue, overdue, thousands, today, weekdayName, yearInfo } from '../utils';
 
@@ -100,7 +101,8 @@ function Tracker({ t, count, onSet, yesterday }) {
   useEffect(() => () => { clearTimeout(hideT.current); clearTimeout(wasT.current); }, []);
   const litres = (n) => thousands(Math.round(n * (t.litresPer || 0) * 100) / 100);
   const name = t.name.toLowerCase();
-  const put = (v) => onSet(Math.min(max, Math.max(0, Math.round(v))));
+  // Whole numbers, except sleep (hours, to one decimal).
+  const put = (v) => onSet(Math.min(max, Math.max(0, t.dec ? Math.round(v * 10) / 10 : Math.round(v))));
   const offerUndo = (prev, next) => {
     clearTimeout(wasT.current);
     if (prev > 0 && prev !== next) {
@@ -155,7 +157,7 @@ function Tracker({ t, count, onSet, yesterday }) {
         </View>
         {btn('−', -t.step, `Less ${name}`, count <= 0)}
         <NumberField
-          integer
+          integer={!t.dec}
           live={false}
           format={thousands}
           max={max}
@@ -272,6 +274,7 @@ export default function Today() {
   const th = useTheme();
   const { set, days, updateDay } = useStore();
   const { day, setDay, open } = useNav();
+  const health = useHealth();
   const t = today();
   const log = getDay(days, day);
   const isToday = day === t;
@@ -349,7 +352,14 @@ export default function Today() {
 
       {trackers.length ? (
         <Card>
-          <T v="h3">Daily targets</T>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T v="h3">Daily targets</T>
+            {health && health.on && trackers.some((x) => HEALTH_TRACKERS.includes(x.id)) ? (
+              <Pressable onPress={() => open('Account')} accessibilityRole="button" accessibilityLabel={`Filled in from ${HEALTH_NAME}. Settings`} hitSlop={6}>
+                <T v="small">From {HEALTH_NAME}</T>
+              </Pressable>
+            ) : null}
+          </Row>
           {trackers.map((tr) => (
             <Tracker key={`${tr.id}-${day}`} t={tr} count={log.tr[tr.id] || 0} yesterday={before.tr[tr.id] || 0} onSet={(v) => setTr(tr.id, v)} />
           ))}

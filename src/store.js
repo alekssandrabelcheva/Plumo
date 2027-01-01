@@ -15,7 +15,7 @@ export const daysKey = (uid, year) => `plumo.days.${uid}.${year}`;
 export const stampsKey = (uid) => `plumo.stamps.${uid}`;
 export async function removeAccountData(uid) {
   const keys = await AsyncStorage.getAllKeys();
-  const exact = [dataKey(uid), stampsKey(uid), `plumo.previewPremium.${uid}`, `plumo.vault.${uid}`, `plumo.sync.${uid}`, `plumo.previewCloud.${uid}`];
+  const exact = [dataKey(uid), stampsKey(uid), `plumo.previewPremium.${uid}`, `plumo.vault.${uid}`, `plumo.sync.${uid}`, `plumo.previewCloud.${uid}`, `plumo.reminders.${uid}`, `plumo.health.${uid}`];
   const mine = keys.filter((k) => exact.includes(k) || k.startsWith(`plumo.days.${uid}.`));
   if (mine.length) await AsyncStorage.multiRemove(mine);
 }
