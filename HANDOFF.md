@@ -192,3 +192,14 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
 - Due dates are picked from a calendar (`DatePicker` in `src/components.js`), for new and existing goals. Days before today can't be picked. The owner agreed to this extra.
 - Added `expo-splash-screen` (owner agreed). The logo stays up until the first page is ready (`hideOpening` in `App.js`), so there is no blank flash. Its settings are in `app.json`; `assets/splash.png` and `splash-dark.png` are now just the mark, square.
 - Tests: `tests/e2e/colours.js`.
+
+## "Don't forget" (1 January 2027)
+
+- One short list for things to do once and things to do every day for a while (supplements). The owner chose one list over separate to-do and supplement sections, so the app stays light. Keep it that way: no priorities, folders, due dates or overdue warnings.
+- Added from + (first row; it replaced "A habit or goal", as Edit is in the header) or from "Add" on Today. Today shows it only when there's something on it, three at most, and folds ticked things into "1 done", where a tick can be undone.
+- Data: `set.keep` = `{ id, t, every, from, until, done }`; daily ticks are in the day's log under `k`. Rules in `keepFor()` in `src/utils.js`; `migrate()` and `norm()` fill both in for older data. One-offs wait until ticked and are dropped the day after. Daily things end by themselves.
+- A daily thing has a start (today or up to a year back) and its end is counted from that start. Tapping something on the list in the + sheet changes it.
+- Free for everyone, separate from habits and their score. Never sent to the coaches (tested).
+- Morning and evening reminders name what's open. The evening one isn't skipped while a daily thing is unticked. There's no reminder at each thing's own time: add that only if the owner still forgets.
+- `adds` boxes: Enter waits for fast typing to reach the page before adding.
+- Tests: `tests/e2e/forget.js`.

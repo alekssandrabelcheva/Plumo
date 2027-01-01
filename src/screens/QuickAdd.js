@@ -2,13 +2,13 @@
 // A thought goes to today's journal, gratitude to today's gratitude; both stay on this phone
 // (and in the encrypted backup), never sent to a coach.
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
-import { Input, T, Tick } from '../components';
-import { getDay, thousands, today, tracker } from '../utils';
+import { Chip, ConfirmLink, DatePicker, Input, LinkBtn, T, Tick } from '../components';
+import { addDays, fmtDate, getDay, keepFor, keepSub, monthsFrom, nid, thousands, today, tracker } from '../utils';
 
 // Adds a new paragraph to existing text.
 export function appendText(prev, add) {
@@ -26,7 +26,7 @@ function Icon({ kind, color }) {
       {kind === 'grateful' ? <Path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" {...p} /> : null}
       {kind === 'habit' ? <><Circle cx="12" cy="12" r="8" {...p} /><Path d="M8.5 12.2l2.4 2.4 4.6-5" {...p} /></> : null}
       {kind === 'water' ? <Path d="M12 3.5s6 6.4 6 10.5a6 6 0 0 1-12 0c0-4.1 6-10.5 6-10.5z" {...p} /> : null}
-      {kind === 'plan' ? <><Path d="M12 5v14M5 12h14" {...p} /></> : null}
+      {kind === 'forget' ? <Path d="M6 17h12l-1.5-2.5V10a4.5 4.5 0 0 0-9 0v4.5L6 17zM10.3 20h3.4" {...p} /> : null}
     </Svg>
   );
 }
@@ -47,14 +47,92 @@ function Row({ icon, title, sub, onPress, label }) {
   );
 }
 
-// drafts: text started here but not saved yet, { thought, grateful }. Kept until it is saved or
+const SPANS = [[1, '1 month'], [2, '2 months'], [3, '3 months'], [0, 'No end']];
+
+// Don't forget: type it, Enter adds it and stays for another. "Every day" is for things like
+// supplements: the end is counted from the start, which may be weeks ago.
+// Tapping something on the list opens it here to change it.
+function Forget({ text, setText, flash, done }) {
+  const th = useTheme();
+  const { set, days, updateSet } = useStore();
+  const t = today();
+  const fresh = { id: null, t: '', every: false, from: t, span: 0, until: null };
+  const [f, setF] = useState(fresh);
+  const change = (x) => setF((v) => ({ ...v, ...x }));
+  const editing = !!f.id;
+  // While changing something, its words stay out of the draft for a new one.
+  const words = editing ? f.t : text;
+  // span: whole months from the start; null: a date picked by hand.
+  const until = !f.every ? null : f.span === null ? f.until : f.span ? monthsFrom(f.from, f.span) : null;
+  const over = !!until && until < t;
+  const ok = !!words.trim() && !over;
+  const edit = (k) => {
+    const span = k.until ? SPANS.map(([n]) => n).find((n) => n && monthsFrom(k.from, n) === k.until) || null : 0;
+    setF({ id: k.id, t: k.t, every: k.every, from: k.from, span, until: k.until });
+  };
+  const save = () => {
+    if (!ok) return;
+    const item = { t: words.trim(), every: f.every, from: f.every ? f.from : t, until };
+    updateSet((s) => {
+      // One-offs ticked before today are finished with.
+      s.keep = s.keep.filter((k) => k.every || !k.done || k.done >= t);
+      const old = editing && s.keep.find((k) => k.id === f.id);
+      if (old) Object.assign(old, item, { done: null });
+      else s.keep.push({ id: nid('k'), ...item, done: null });
+    });
+    if (!editing) setText('');
+    setF(fresh);
+    flash(editing ? 'Changed.' : 'Added. It’s on Today.');
+  };
+  const open = keepFor(set, days, t).filter((k) => k.every || !k.on);
+  return (
+    <>
+      <Input autoFocus adds value={words} onChangeText={editing ? (v) => change({ t: v }) : setText} onSubmitEditing={save} placeholder="e.g. Call the dentist" accessibilityLabel="Something not to forget" />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 }}>
+        <Chip label="Just once" active={!f.every} onPress={() => change({ every: false })} />
+        <Chip label="Every day" active={f.every} onPress={() => change({ every: true })} />
+      </View>
+      {f.every ? (
+        <View style={{ gap: 8 }}>
+          <DatePicker key={`from-${f.id}`} label={f.from === t ? 'Starts today,' : 'Started'} value={f.from} min={addDays(t, -365)} max={t} onChange={(from) => change({ from })} />
+          <T v="small">For how long?</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {SPANS.map(([n, label]) => <Chip key={label} label={label} active={f.span === n} onPress={() => change({ span: n })} />)}
+          </View>
+          {until ? <DatePicker key={`until-${f.id}`} label="Last day" value={until} onChange={(d) => change({ span: null, until: d })} /> : null}
+          {over ? <T v="label" c={th.danger} accessibilityLiveRegion="polite">That has already ended. Pick a longer time or a later start.</T>
+            : until ? <T v="small">Today is {until === t ? 'the last day' : keepSub({ every: true, from: f.from, until }, t)}.</T> : null}
+        </View>
+      ) : null}
+      <Pressable onPress={save} disabled={!ok} accessibilityRole="button" accessibilityLabel={editing ? 'Save' : 'Add'} accessibilityState={{ disabled: !ok }}
+        style={{ minHeight: 48, borderRadius: 24, marginTop: 6, backgroundColor: ok ? th.fill : th.cell, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontFamily: F.sansBold, fontSize: 15, color: ok ? th.onRose : th.mute }}>{editing ? 'Save' : 'Add'}</Text>
+      </Pressable>
+      {editing ? <LinkBtn title="Cancel" onPress={() => setF(fresh)} color={th.mute} style={{ alignSelf: 'center' }} /> : null}
+      {done ? <T v="label" c={th.deep} accessibilityLiveRegion="polite">{done}</T> : null}
+      {open.length && !editing ? <T v="label" style={{ paddingTop: 8 }}>On your list · tap to change</T> : null}
+      {editing ? null : open.map((k) => (
+        <View key={k.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
+          <Pressable onPress={() => edit(k)} accessibilityRole="button" accessibilityLabel={`Change ${k.t}`} style={({ pressed }) => [{ flex: 1, minHeight: 44, justifyContent: 'center' }, pressed && { opacity: 0.5 }]}>
+            <T>{k.t}</T>
+            {k.every ? <T v="small">{k.until ? `Every day until ${fmtDate(k.until)}` : 'Every day'}</T> : null}
+          </Pressable>
+          <ConfirmLink compact label="×" name={k.t} onConfirm={() => updateSet((s) => { s.keep = s.keep.filter((x) => x.id !== k.id); })} />
+        </View>
+      ))}
+    </>
+  );
+}
+
+// drafts: text started here but not saved yet, { thought, grateful, forget }. Kept until it is saved or
 // the app closes, so leaving the sheet never loses it.
-export default function QuickAdd({ onClose, drafts, setDrafts }) {
+export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const { set, days, updateDay } = useStore();
-  const { open, setTab, setJournalDay } = useNav();
-  const [mode, setMode] = useState(null); // null | 'thought' | 'grateful' | 'habits'
+  const { setTab, setJournalDay } = useNav();
+  const [mode, setMode] = useState(start); // null | 'forget' | 'thought' | 'grateful' | 'habits'
   const text = drafts[mode] || '';
   const setText = (v) => setDrafts((d) => ({ ...d, [mode]: v }));
   const [done, setDone] = useState('');
@@ -107,6 +185,13 @@ export default function QuickAdd({ onClose, drafts, setDrafts }) {
         </Pressable>
       </>
     );
+  } else if (mode === 'forget') {
+    body = (
+      <>
+        {header('Don’t forget')}
+        <Forget text={text} setText={setText} flash={flash} done={done} />
+      </>
+    );
   } else if (mode === 'habits') {
     body = (
       <>
@@ -129,6 +214,7 @@ export default function QuickAdd({ onClose, drafts, setDrafts }) {
     body = (
       <>
         {header('Add')}
+        <Row icon="forget" title="Don’t forget" sub={(drafts.forget || '').trim() ? 'Started, not added yet' : 'Something to do, or to take every day'} onPress={() => setMode('forget')} />
         <Row icon="thought" title="A thought" sub={(drafts.thought || '').trim() ? 'Started, not saved yet' : 'Goes to today’s journal'} onPress={() => setMode('thought')} />
         <Row icon="grateful" title="Something I’m grateful for" sub={(drafts.grateful || '').trim() ? 'Started, not saved yet' : 'Goes to today’s gratitude'} onPress={() => setMode('grateful')} />
         {set.habits.length ? <Row icon="habit" title="Tick a habit" sub={`${ticked} of ${set.habits.length} done today`} onPress={() => setMode('habits')} /> : null}
@@ -136,7 +222,6 @@ export default function QuickAdd({ onClose, drafts, setDrafts }) {
           <Row icon="water" title="A glass of water" sub={`${thousands(log.tr.water || 0)} of ${water.goal} today`} label={`Add a glass of water, ${log.tr.water || 0} of ${water.goal} today`}
             onPress={() => { updateDay(t, (d) => { d.tr.water = Math.min(water.max || 40, (d.tr.water || 0) + 1); }); flash('One more glass.'); }} />
         ) : null}
-        <Row icon="plan" title="A habit or goal" sub="Opens Edit your plan" onPress={() => { onClose(); open('Edit'); }} />
         {done ? <T v="label" c={th.deep} accessibilityLiveRegion="polite">{done}</T> : null}
         {done.startsWith('Saved') ? (
           <Pressable onPress={() => { onClose(); setJournalDay(t); setTab('Journal'); }} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
@@ -154,8 +239,12 @@ export default function QuickAdd({ onClose, drafts, setDrafts }) {
     <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: th.dark ? 'rgba(0,0,0,0.55)' : 'rgba(45,36,32,0.28)', justifyContent: 'flex-end' }}>
       <Pressable style={{ flex: 1 }} onPress={outside} accessibilityLabel="Close" accessibilityRole="button" />
       <View accessibilityViewIsModal
-        style={{ backgroundColor: th.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 18, paddingBottom: (kb || Math.max(insets.bottom, 14)) + 10, gap: 8 }}>
-        {body}
+        style={{ backgroundColor: th.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: kb || 0 }}>
+        {/* Scrolls when a long list or the calendar doesn't fit above the keyboard. */}
+        <ScrollView keyboardShouldPersistTaps="handled" bounces={false} style={{ flexGrow: 0, maxHeight: height - insets.top - kb - 24 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: (kb ? 0 : Math.max(insets.bottom, 14)) + 10, gap: 8 }}>
+          {body}
+        </ScrollView>
       </View>
     </View>
   );

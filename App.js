@@ -105,7 +105,7 @@ function TabBar({ onAdd }) {
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: Math.max(insets.bottom, 6), paddingTop: 4, backgroundColor: th.bg, borderTopWidth: 0.5, borderTopColor: th.line }}>
       {TABS.slice(0, 2).map(item)}
       <View style={{ flex: 1, alignItems: 'center' }}>
-        <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add: a thought, gratitude, a habit tick or water" hitSlop={6}
+        <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add: something not to forget, a thought, gratitude, a habit tick or water" hitSlop={6}
           style={({ pressed }) => [{ width: 46, height: 46, borderRadius: 23, backgroundColor: th.fill, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}>
           <Svg width={22} height={22} viewBox="0 0 24 24"><Path d="M12 5v14M5 12h14" stroke={th.onRose} strokeWidth={2} strokeLinecap="round" /></Svg>
         </Pressable>
@@ -129,10 +129,9 @@ function useKeyboardOpen() {
 
 function Shell() {
   const th = useTheme();
-  const { tab, setTab, back, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen } = useNav();
+  const { tab, setTab, back, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, adding, setAdding } = useNav();
   const { set } = useStore();
-  const [adding, setAdding] = React.useState(false);
-  const [drafts, setDrafts] = React.useState({ thought: '', grateful: '' });
+  const [drafts, setDrafts] = React.useState({ thought: '', grateful: '', forget: '' });
   const kbOpen = useKeyboardOpen();
   // Android back: close the + sheet or an open page, then go to Today, then leave the app.
   useEffect(() => {
@@ -161,7 +160,7 @@ function Shell() {
       </KeyboardAvoidingView>
       {TABS.includes(tab) && !kbOpen ? <TabBar onAdd={() => setAdding(true)} /> : null}
       {SHEETS.includes(tab) ? null : <UndoBar above={TABS.includes(tab) ? 60 : 0} />}
-      {adding ? <QuickAdd onClose={() => setAdding(false)} drafts={drafts} setDrafts={setDrafts} /> : null}
+      {adding ? <QuickAdd start={adding === 'forget' ? 'forget' : null} onClose={() => setAdding(false)} drafts={drafts} setDrafts={setDrafts} /> : null}
       {!promptSeen && reviewDue(set) && tab !== 'Review' ? <ReviewPrompt /> : null}
     </View>
   );

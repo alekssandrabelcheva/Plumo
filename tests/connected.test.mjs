@@ -105,6 +105,18 @@ ok('14 days planned; past times skipped; evening quiet when today is done', () =
   assert.match(reminderText('morning', set, {}, t, t).body, /^What’s the one thing for today\? Then: Stretch, Read\.$|^Today: Stretch, Read\.$/);
   assert.equal(planReminders({ morning: { on: false }, evening: { on: false } }, set, {}, noon).length, 0);
 });
+ok('don’t forget: in the reminders, never sent to the coaches', () => {
+  const t = today();
+  const set = migrate({ onboarded: true, habits: [{ id: 'a', name: 'Stretch' }], keep: [{ id: 'k1', t: 'Magnesium', every: true, from: t }, { id: 'k2', t: 'Call the dentist' }] });
+  const all = { [t]: { h: { a: true } } };
+  assert.equal(dayDone(set, all, t), false, 'a daily thing still open');
+  assert.equal(reminderText('evening', set, all, t, t).body, 'Don’t forget: Magnesium, Call the dentist.');
+  assert.match(reminderText('morning', set, {}, addDays(t, 3), t).body, /Don’t forget: Magnesium, Call the dentist\.$/);
+  const taken = { [t]: { h: { a: true }, k: { k1: true } } };
+  assert.equal(dayDone(set, taken, t), true, 'a one-off may wait');
+  assert.match(reminderText('evening', set, taken, addDays(t, 1), t).body, /Magnesium/);
+  assert.doesNotMatch(buildContext(set, taken), /Magnesium|dentist/);
+});
 ok('coaches: Health numbers left out unless allowed', () => {
   const set = migrate({ onboarded: true });
   const days = { [today()]: { tr: { steps: 7342, water: 3, reading: 12 } } };

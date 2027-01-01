@@ -156,6 +156,7 @@ export function defaults(year = planYearFor()) {
     trackers: DEFAULT_TRACKERS.map((t) => ({ ...t, on: t.start !== false })),
     people: [],
     calm: DEFAULT_CALM.map((c) => ({ ...c })),
+    keep: [], // "Don't forget": see keepFor()
     checkins: {},
     word: '',
     statement: '',
@@ -287,6 +288,18 @@ export function migrate(input) {
 
   s.calm = arr(s.calm) ? s.calm.filter(obj).map((c) => ({ id: str(c.id, nid('c')), t: str(c.t) })) : d.calm;
 
+  // "Don't forget" came later: older data starts with an empty list.
+  s.keep = arr(s.keep)
+    ? s.keep.filter((k) => obj(k) && str(k.t).trim()).map((k) => {
+        const from = isValidIso(k.from) ? k.from : today();
+        return {
+          id: str(k.id, nid('k')), t: str(k.t), every: !!k.every, from,
+          until: k.every && isValidIso(k.until) && k.until >= from ? k.until : null,
+          done: !k.every && isValidIso(k.done) ? k.done : null,
+        };
+      })
+    : [];
+
   return s;
 }
 
@@ -301,6 +314,7 @@ export function blank(date) {
     jr: '',
     tr: {},
     calm: {},
+    k: {}, // daily "Don't forget" things ticked on this day
   };
 }
 
@@ -319,6 +333,7 @@ export function norm(day, date) {
     jr: str(day.jr),
     tr: obj(day.tr) ? Object.fromEntries(Object.entries(day.tr).map(([k, v]) => [k, Math.max(0, Number(v) || 0)])) : {},
     calm: obj(day.calm) ? day.calm : {},
+    k: obj(day.k) ? day.k : {},
   };
 }
 
@@ -394,6 +409,7 @@ export function active(log) {
     Object.values(log.h).some(Boolean) ||
     Object.values(log.tr).some((v) => v > 0) ||
     Object.values(log.calm).some(Boolean) ||
+    Object.values(log.k).some(Boolean) ||
     log.top.some((x) => x.d) ||
     log.top[0].t.trim() !== '' ||
     log.en != null ||
@@ -401,6 +417,35 @@ export function active(log) {
     log.gr.trim() !== '' ||
     log.jr.trim() !== ''
   );
+}
+
+// ---------- Don't forget ----------
+// One short list, set.keep: { id, t, every, from, until, done }.
+// every false: once. It waits until it's ticked; done is the day that happened, and it's gone the day after.
+// every true: each day from `from` to `until` (null: no end), ticked in that day's log under k.
+
+// What the list holds on day d, daily things first. One-offs belong to today only.
+export function keepFor(set, days, d, t = today()) {
+  const log = getDay(days, d);
+  const all = set.keep
+    .filter((k) => (k.every ? k.from <= d && (!k.until || d <= k.until) : d === t && (!k.done || k.done === t)))
+    .map((k) => ({ ...k, on: k.every ? !!log.k[k.id] : !!k.done }));
+  return [...all.filter((k) => k.every), ...all.filter((k) => !k.every)];
+}
+
+// "day 24 of 90" for a daily thing with an end, otherwise ''.
+export function keepSub(k, d) {
+  if (!k.every || !k.until) return '';
+  const n = diffDays(k.from, d) + 1;
+  const all = diffDays(k.from, k.until) + 1;
+  return n === all ? 'last day' : `day ${n} of ${all}`;
+}
+
+// The last day of a stretch of whole months: 3 months from 1 January ends on 31 March.
+export function monthsFrom(s, n) {
+  const d = parse(s);
+  const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0, 12).getDate();
+  return addDays(iso(new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last), 12)), -1);
 }
 
 // Days in a row with anything logged, counting back from today (or yesterday).

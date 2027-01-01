@@ -305,6 +305,8 @@ export function NavProvider({ children }) {
   const [yearBy, setYearBy] = useState({ kind: 'habits' });
   const [yearView, setYearView] = useState('days');
   const [yearShown, setYearShown] = useState(null);
+  // The + sheet: false, true, or 'forget' to open it on Don't forget.
+  const [adding, setAdding] = useState(false);
   const stack = useRef([]);
   const [paywallReason, setPaywallReason] = useState('');
   const [welcomeAgain, setWelcomeAgain] = useState(false);
@@ -346,8 +348,8 @@ export function NavProvider({ children }) {
   }, [open]);
   const back = useCallback(() => setTab(stack.current.pop() || 'Today'), []);
   const value = useMemo(
-    () => ({ tab, setTab: switchTab, open, back, openPaywall, paywallReason, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, setPromptSeen, day, setDay, week, setWeek, journalDay, setJournalDay, coach, setCoach, weekMode, setWeekMode, yearBy, setYearBy, yearView, setYearView, yearShown, setYearShown }),
-    [tab, switchTab, open, back, openPaywall, paywallReason, welcomeAgain, welcomeNewYear, promptSeen, day, week, journalDay, coach, weekMode, yearBy, yearView, yearShown]
+    () => ({ adding, setAdding, tab, setTab: switchTab, open, back, openPaywall, paywallReason, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, setPromptSeen, day, setDay, week, setWeek, journalDay, setJournalDay, coach, setCoach, weekMode, setWeekMode, yearBy, setYearBy, yearView, setYearView, yearShown, setYearShown }),
+    [adding, tab, switchTab, open, back, openPaywall, paywallReason, welcomeAgain, welcomeNewYear, promptSeen, day, week, journalDay, coach, weekMode, yearBy, yearView, yearShown]
   );
   return <NavCtx.Provider value={value}>{children}</NavCtx.Provider>;
 }

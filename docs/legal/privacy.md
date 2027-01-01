@@ -8,7 +8,7 @@ Last updated: [date]
 Plumo is made by [legal name or company], [address], [country]. Questions: [privacy email].
 
 ## In short
-- Your planner lives on your phone. Your journal, gratitude and year review are never sent to the coaches.
+- Your planner lives on your phone. Your journal, gratitude, Don't forget list and year review are never sent to the coaches.
 - Backups are locked on your phone before they leave it. We can't read them.
 - No ads, no analytics, no selling of data.
 

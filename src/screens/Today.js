@@ -6,7 +6,7 @@ import { BackupNudge } from './Backup';
 import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 import { healthShare } from '../healthMath';
 import { AreaDot, Btn, Card, Chip, DateNav, Input, LinkBtn, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
-import { activeTrackers, activityStreak, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, isDue, overdue, thousands, today, weekdayName, yearInfo } from '../utils';
+import { activeTrackers, activityStreak, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, isDue, keepFor, keepSub, overdue, thousands, today, weekdayName, yearInfo } from '../utils';
 
 function Section({ title, right, children }) {
   return (
@@ -240,6 +240,52 @@ function People({ date }) {
   );
 }
 
+// "Don't forget": one-offs and daily things, open ones first. Nothing at all while the list is empty.
+// A tick stays in place for a moment, then folds into "1 done", where it can be undone.
+function Forget({ date }) {
+  const th = useTheme();
+  const { set, days, updateSet, updateDay } = useStore();
+  const { setAdding } = useNav();
+  const [recent, setRecent] = useState([]);
+  const [all, setAll] = useState(false);
+  const [showDone, setShowDone] = useState(false);
+  const timers = useRef([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const items = keepFor(set, days, date);
+  if (!items.length) return null;
+  const open = items.filter((k) => !k.on || recent.includes(k.id));
+  const done = items.filter((k) => k.on && !recent.includes(k.id));
+  const shown = all ? open : open.slice(0, 3);
+  const isToday = date === today();
+  const toggle = (k) => {
+    if (!k.on) {
+      setRecent((r) => [...r, k.id]);
+      timers.current.push(setTimeout(() => setRecent((r) => r.filter((x) => x !== k.id)), 1500));
+    }
+    if (k.every) updateDay(date, (d) => { if (k.on) delete d.k[k.id]; else d.k[k.id] = true; });
+    else updateSet((s) => { const x = s.keep.find((q) => q.id === k.id); if (x) x.done = k.on ? null : date; });
+  };
+  const row = (k) => {
+    const sub = keepSub(k, date);
+    return (
+      <Pressable key={k.id} onPress={() => toggle(k)} accessibilityRole="checkbox" accessibilityState={{ checked: k.on }} aria-checked={k.on} accessibilityLabel={sub ? `${k.t}, ${sub}` : k.t}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
+        <Tick on={k.on} />
+        <T style={[{ flex: 1 }, k.on && { color: th.mute }]}>{k.t}</T>
+        {sub ? <T v="small">{sub}</T> : null}
+      </Pressable>
+    );
+  };
+  return (
+    <Section title="Don’t forget" right={isToday ? <LinkBtn title="Add" label="Add something not to forget" onPress={() => setAdding('forget')} style={{ minHeight: 26, alignItems: 'flex-end' }} /> : null}>
+      {shown.map(row)}
+      {open.length > 3 ? <LinkBtn title={all ? 'Show fewer' : `${open.length - 3} more`} onPress={() => setAll(!all)} color={th.mute} /> : null}
+      {done.length ? <LinkBtn title={`${done.length} done${showDone ? ' · Hide' : ''}`} label={`${done.length} done. ${showDone ? 'Hide' : 'Show'}`} onPress={() => setShowDone(!showDone)} color={th.mute} /> : null}
+      {showDone ? done.map(row) : null}
+    </Section>
+  );
+}
+
 // Small moments of calm to tick off. The list itself is edited on Edit your plan.
 function Calm({ log, date }) {
   const { set, updateDay } = useStore();
@@ -353,6 +399,8 @@ export default function Today() {
           );
         })}
       </Section>
+
+      <Forget key={day} date={day} />
 
       {trackers.length ? (
         <Card>

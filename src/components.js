@@ -91,12 +91,18 @@ export const Input = React.forwardRef(function Input({ style, multiline: long, s
   const multiline = long || short;
   const doneBar = long && !ownDone && Platform.OS === 'ios';
   const barId = `done-${useId()}`;
-  const stay = !!next || rest.blurOnSubmit === false || (adds && !!(rest.value || '').trim());
+  const stay = !!next || rest.blurOnSubmit === false || !!adds;
+  const submit = useRef(null);
+  submit.current = onSubmitEditing;
   const enter = long ? null : {
     returnKeyType: next ? 'next' : 'done',
     submitBehavior: stay ? 'submit' : 'blurAndSubmit',
     blurOnSubmit: !!short || !stay, // for the web build, where a growing box needs it or Enter adds a line
     onSubmitEditing: (e) => {
+      const typed = e.nativeEvent.text || '';
+      if (adds && !typed.trim()) { Keyboard.dismiss(); return; }
+      // After fast typing the page can be a few letters behind the box: let it catch up, then add.
+      if (adds && typed !== (rest.value || '')) { setTimeout(() => submit.current && submit.current(e), 50); return; }
       if (onSubmitEditing) onSubmitEditing(e);
       if (next && next.current) next.current.focus();
     },
@@ -599,7 +605,7 @@ export function RemoveBtn({ onPress, label = 'Remove', compact, name }) {
 }
 
 // Two taps, for things that can't be undone (deleting the account).
-export function ConfirmLink({ onConfirm, label = 'Remove', compact }) {
+export function ConfirmLink({ onConfirm, label = 'Remove', compact, name }) {
   const th = useTheme();
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -610,6 +616,8 @@ export function ConfirmLink({ onConfirm, label = 'Remove', compact }) {
   return (
     <Pressable
       hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={armed ? 'Tap again to confirm' : name ? `Remove ${name}` : undefined}
       onPress={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))}
       style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: compact ? 'center' : 'flex-start' }}
     >
@@ -687,8 +695,8 @@ export function PalettePicker() {
 }
 
 // A date shown as a button; tapping it opens a month to pick from, tapping a day closes it.
-// Days before today can't be picked.
-export function DatePicker({ value, onChange, label = 'Due' }) {
+// Only days from min (today unless given) to max (no limit unless given) can be picked.
+export function DatePicker({ value, onChange, label = 'Due', min = today(), max = '' }) {
   const th = useTheme();
   const [openCal, setOpenCal] = useState(false);
   const [month, setMonth] = useState(value.slice(0, 7));
@@ -706,7 +714,7 @@ export function DatePicker({ value, onChange, label = 'Due' }) {
   return (
     <View style={{ gap: 8 }}>
       <Pressable
-        onPress={() => { Keyboard.dismiss(); setMonth((value < now ? now : value).slice(0, 7)); setOpenCal(!openCal); }}
+        onPress={() => { Keyboard.dismiss(); setMonth((value < min ? min : max && value > max ? max : value).slice(0, 7)); setOpenCal(!openCal); }}
         accessibilityRole="button" accessibilityLabel={`${label} ${text}. Change the date`} accessibilityState={{ expanded: openCal }}
         style={({ pressed }) => [{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 0.5, borderBottomColor: th.line }, pressed && { opacity: 0.5 }]}>
         <T>{label} {text}</T>
@@ -714,20 +722,20 @@ export function DatePicker({ value, onChange, label = 'Due' }) {
       </Pressable>
       {openCal ? (
         <View>
-          <DateNav label={`${MONTHS[m]} ${y}`} unit="month" onPrev={month > now.slice(0, 7) ? () => move(-1) : null} onNext={() => move(1)} />
+          <DateNav label={`${MONTHS[m]} ${y}`} unit="month" onPrev={month > min.slice(0, 7) ? () => move(-1) : null} onNext={!max || month < max.slice(0, 7) ? () => move(1) : null} />
           <Row gap={0}>{DAY_LETTER.map((l, i) => <T key={i} v="small" style={{ flex: 1, textAlign: 'center' }}>{l}</T>)}</Row>
           {weeks.map((w, k) => (
             <Row key={k} gap={0}>
               {w.map((day, i) => {
                 if (!day) return <View key={i} style={{ flex: 1, height: 44 }} />;
                 const on = day === value;
-                const past = day < now;
+                const off = day < min || (!!max && day > max);
                 return (
-                  <Pressable key={i} disabled={past} onPress={() => { onChange(day); setOpenCal(false); }}
-                    accessibilityRole="button" accessibilityLabel={fmtDay(day)} accessibilityState={{ selected: on, disabled: past }}
+                  <Pressable key={i} disabled={off} onPress={() => { onChange(day); setOpenCal(false); }}
+                    accessibilityRole="button" accessibilityLabel={fmtDay(day)} accessibilityState={{ selected: on, disabled: off }}
                     style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                     <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? th.fill : 'transparent', borderWidth: day === now && !on ? 1 : 0, borderColor: th.rose }}>
-                      <Text allowFontScaling={false} style={{ fontFamily: on ? F.sansBold : F.sans, fontSize: 15, color: on ? th.onRose : past ? th.track : th.ink }}>{Number(day.slice(8))}</Text>
+                      <Text allowFontScaling={false} style={{ fontFamily: on ? F.sansBold : F.sans, fontSize: 15, color: on ? th.onRose : off ? th.track : th.ink }}>{Number(day.slice(8))}</Text>
                     </View>
                   </Pressable>
                 );

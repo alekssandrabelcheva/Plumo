@@ -130,3 +130,20 @@ assert(!/\d{4}$/.test(U.fmtDay(`${ty}-03-02`))); assert(U.fmtDay(`${ty - 1}-03-0
   assert.equal(y.cells['2026-03-02'].v, 1); assert.equal(y.cells['2026-03-11'].v, 0);
 }
 ok('a habit counts from the day it was added');
+
+// Don't forget
+{
+  assert.deepEqual(U.migrate({ word: 'x' }).keep, []); assert.deepEqual(U.norm({}, '2027-01-05').k, {});
+  const t = U.today();
+  const k = U.migrate({ keep: [null, { t: ' ' }, { id: 'a', t: 'Magnesium', every: true, from: '2027-01-01', until: '2027-03-31', done: 'x' }, { id: 'b', t: 'Call', done: null }, { id: 'c', t: 'Bad end', every: true, from: '2027-02-01', until: '2027-01-01' }] }).keep;
+  assert.deepEqual(k.map((x) => x.id), ['a', 'b', 'c']); assert.equal(k[0].done, null); assert.equal(k[2].until, null); assert.equal(k[1].from, t);
+  assert.equal(U.monthsFrom('2027-01-01', 3), '2027-03-31'); assert.equal(U.monthsFrom('2027-01-31', 1), '2027-02-27'); assert.equal(U.monthsFrom('2027-11-15', 3), '2028-02-14');
+  const s = { keep: k }; const ids = (d, now) => U.keepFor(s, {}, d, now).map((x) => x.id);
+  assert.deepEqual(ids('2027-01-24', '2027-01-24'), ['a', 'b']); assert.deepEqual(ids('2027-01-23', '2027-01-24'), ['a'], 'one-offs only on today');
+  assert.deepEqual(ids('2027-04-01', '2027-04-01'), ['c', 'b'], 'ended by itself'); assert.deepEqual(ids('2026-12-31', '2027-01-24'), []);
+  assert.equal(U.keepSub(k[0], '2027-01-24'), 'day 24 of 90'); assert.equal(U.keepSub(k[0], '2027-03-31'), 'last day'); assert.equal(U.keepSub(k[2], '2027-03-31'), '');
+  const d1 = { keep: [{ ...k[1], done: '2027-01-24' }] };
+  assert.equal(U.keepFor(d1, {}, '2027-01-24', '2027-01-24')[0].on, true); assert.equal(U.keepFor(d1, {}, '2027-01-25', '2027-01-25').length, 0, 'gone the day after');
+  assert.equal(U.active(U.norm({ k: { a: true } }, '2027-01-05')), true);
+}
+ok('don’t forget: saved shape, daily stretches, one-offs wait and then go');

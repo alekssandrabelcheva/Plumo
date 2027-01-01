@@ -105,7 +105,7 @@ export function RemindersProvider({ children }) {
     if (!settings) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => planNow.current(), 1500);
-  }, [set.habits, set.trackers, set.today, todayLog, day]);
+  }, [set.habits, set.trackers, set.today, set.keep, todayLog, day]);
 
   // Never cancel reminders here: iOS also takes this provider away when the app is swiped closed,
   // and they must still arrive then. Signing out cancels them in Gate (App.js).

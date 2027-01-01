@@ -1,5 +1,5 @@
 // Pure planning for morning and evening reminders (no phone APIs, so it can be unit tested).
-import { activeTrackers, addDays, getDay, parse, today } from './utils';
+import { activeTrackers, addDays, getDay, keepFor, parse, today } from './utils';
 
 const DAYS_AHEAD = 14;
 
@@ -48,15 +48,27 @@ export function shiftTime(h, m, by) {
 }
 
 // Is a day filled in enough that the evening reminder isn't needed?
-// All habits ticked; with no habits, anything logged.
+// All habits ticked; with no habits, anything logged. Daily "Don't forget" things must be ticked too;
+// one-offs may wait for weeks, so they don't count here.
 export function dayDone(set, days, d) {
   const log = getDay(days, d);
+  if (keepFor(set, days, d).some((k) => k.every && !k.on)) return false;
   if (set.habits.length) return set.habits.every((h) => log.h[h.id]);
   return activeTrackers(set).some((t) => (log.tr[t.id] || 0) > 0) || !!log.en;
 }
 
-// The words for each reminder. Pure, so it can be tested.
+// The words for each reminder, ending with what's open on "Don't forget". Pure, so it can be tested.
 export function reminderText(kind, set, days, d, t = today()) {
+  const r = baseText(kind, set, days, d, t);
+  // One-offs still open today are still open on the days ahead.
+  const open = [...keepFor(set, days, d, t).filter((k) => k.every), ...keepFor(set, days, t, t).filter((k) => !k.every)].filter((k) => !k.on).map((k) => k.t);
+  if (!open.length) return r;
+  const line = `Don’t forget: ${open.slice(0, 3).join(', ')}${open.length > 3 ? '…' : '.'}`;
+  const habitsDone = kind === 'evening' && d === t && set.habits.length && set.habits.every((h) => getDay(days, d).h[h.id]);
+  return { ...r, body: habitsDone ? line : `${r.body} ${line}` };
+}
+
+function baseText(kind, set, days, d, t) {
   if (kind === 'morning') {
     const names = set.habits.slice(0, 3).map((h) => h.name).filter(Boolean);
     if (set.today && set.today.one) return { title: 'Good morning', body: names.length ? `What’s the one thing for today? Then: ${names.join(', ')}.` : 'What’s the one thing for today?' };

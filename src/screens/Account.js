@@ -102,7 +102,7 @@ export default function Account() {
       <Card>
         <T v="h3">Your data</T>
         <T v="small">
-          Your planner, journal and gratitude are kept on this phone and, with backup on, in an encrypted copy that can’t be read without your password or recovery code. Your account holds your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to OpenAI, the company that runs the AI. Numbers from Apple Health or Health Connect are only included if you allow it. Your journal, gratitude and year review are never sent to a coach.
+          Your planner, journal and gratitude are kept on this phone and, with backup on, in an encrypted copy that can’t be read without your password or recovery code. Your account holds your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to OpenAI, the company that runs the AI. Numbers from Apple Health or Health Connect are only included if you allow it. Your journal, gratitude, Don’t forget list and year review are never sent to a coach.
         </T>
         <Row gap={18} style={{ flexWrap: 'wrap' }}>
           <LinkBtn title="Privacy Policy" onPress={() => Linking.openURL(LINKS.privacy)} color={th.mute} />
