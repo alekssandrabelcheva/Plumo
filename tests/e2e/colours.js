@@ -1,0 +1,52 @@
+// Colour palettes (welcome page, Account, kept after a restart) and the due-date calendar.
+const assert = require('assert');
+const { start, seed, data, done, run, shot } = require('./lib');
+
+run('colours', async () => {
+  const { b, p, errs } = await start({ clock: new Date(2027, 4, 20, 10) });
+  await seed(p);
+  const radio = (n) => p.getByRole('radio', { name: n, exact: true });
+  const titleColour = () => p.getByText('Plumo', { exact: true }).first().evaluate((e) => getComputedStyle(e).color);
+  await radio('Ocean').waitFor();
+  assert.equal(await radio('Clay').getAttribute('aria-checked'), 'true', 'starts with the original');
+  await radio('Ocean').click();
+  assert.equal(await radio('Ocean').getAttribute('aria-checked'), 'true');
+  assert.equal(await p.evaluate(() => localStorage.getItem('plumo.palette')), 'ocean');
+  await shot(p, 'colours-welcome');
+  await p.getByText('Skip setup').click();
+  assert.equal(await titleColour(), 'rgb(31, 40, 48)'); await shot(p, 'colours-ocean-today');
+  await p.reload(); await p.getByText('Habits', { exact: true }).waitFor();
+  assert.equal(await titleColour(), 'rgb(31, 40, 48)', 'kept after a restart');
+  await p.getByRole('button', { name: 'Account', exact: true }).click();
+  await radio('Forest').click(); assert.equal(await titleColour(), 'rgb(35, 41, 34)'); await shot(p, 'colours-account');
+  console.log('✓ colours: chosen on the welcome page or in Account, changed at once, kept after a restart');
+  await p.getByText('Close', { exact: true }).first().click();
+
+  await p.getByRole('tab', { name: 'Goals' }).click();
+  await shot(p, 'colours-forest-goals');
+  await p.getByRole('button', { name: /^New goal/ }).click();
+  await p.getByPlaceholder('Goal, e.g. Learn to swim').fill('Swim');
+  await p.getByPlaceholder('Target (e.g. 12)').fill('10');
+  await p.getByRole('button', { name: /^Due 31 Dec 2027/ }).click();
+  await p.getByText('Dec 2027', { exact: true }).waitFor();
+  for (let i = 0; i < 7; i += 1) await p.getByRole('button', { name: 'Previous month' }).click();
+  await p.getByText('May 2027', { exact: true }).waitFor();
+  assert.equal(await p.getByRole('button', { name: 'Previous month' }).isDisabled(), true, 'not before this month');
+  assert.equal(await p.getByRole('button', { name: 'Wednesday, 19 May' }).isDisabled(), true, 'past days are off');
+  await p.getByRole('button', { name: 'Next month' }).click();
+  await p.getByRole('button', { name: 'Wednesday, 30 Jun' }).scrollIntoViewIfNeeded(); await shot(p, 'colours-calendar');
+  await p.getByRole('button', { name: 'Wednesday, 30 Jun' }).click();
+  await p.getByRole('button', { name: 'Add goal' }).click();
+  await p.clock.runFor(800);
+  let g = (await data(p, null, 0)).set.goals; assert.equal(g.length, 1); assert.equal(g[0].due, '2027-06-30');
+  await p.getByRole('button', { name: /^Details/ }).click();
+  await p.getByRole('button', { name: /^Due 30 Jun 2027/ }).click();
+  await p.getByRole('button', { name: 'Tuesday, 1 Jun' }).click();
+  await p.clock.runFor(800);
+  g = (await data(p, null, 0)).set.goals; assert.equal(g[0].due, '2027-06-01');
+  assert.equal(await p.getByText('Jun 2027', { exact: true }).count(), 0, 'closes after a day is picked');
+  console.log('✓ due date: picked from a calendar, for a new goal and an existing one');
+  await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(200);
+  await p.getByRole('tab', { name: 'Today' }).click(); await shot(p, 'colours-forest-dark');
+  await done(b, errs);
+});

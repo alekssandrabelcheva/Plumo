@@ -19,7 +19,8 @@ Plumo is made by [legal name or company], [address], [country]. Questions: [priv
 | Email address | To send sign-up and password reset codes. | [email sender, region] |
 | Your planner, including journal and any health numbers in it | Backup and using more than one phone. Encrypted on your phone with a key locked by your password and recovery code. | Supabase, [region] |
 | Subscription status and purchase history | To unlock Premium. We never see your card. | Apple or Google, and RevenueCat |
-| Coach messages and a short summary | Only when you use a coach. The summary holds your word of the year, goals, habits, daily targets and progress, energy, today's one thing and your weekly check-in. | Our server at [host, region], then Anthropic |
+| Coach messages and a short summary | Only when you use a coach. The summary holds your word of the year, goals, habits, daily targets and progress, energy, today's one thing and your weekly check-in. | Our server at [host, region], then OpenAI |
+| A scrambled account number | Sent with coach messages, so misuse by one person doesn't block everyone. It doesn't contain your name or email. | OpenAI |
 | IP address | To limit misuse of our server. Kept in memory for about an hour. | Our server; our hosts may also keep short-lived logs |
 
 The legal reasons (GDPR) are: providing the service you asked for (account, backup, subscription, coaches), your
@@ -36,8 +37,9 @@ Reminders are scheduled on your phone. Nothing is sent to us.
 ## How long we keep it
 Until you delete your account (Account → Delete account). That removes your account, your backup and the planner on
 that phone (other phones remove it the next time Plumo opens there with a connection), and asks RevenueCat
-to delete your purchase record. Apple and Google keep their own purchase records. Anthropic's and our other
-providers' retention: [check each provider's current terms].
+to delete your purchase record. Apple and Google keep their own purchase records. We ask OpenAI not to store
+coach conversations. It may keep them for up to 30 days to check for misuse, and says it doesn't train on them by
+default. Our other providers' retention: [check each provider's current terms].
 
 ## Your rights
 You can see and change your data in the app, save a copy (Account → Backup and sync → Save a backup file), and

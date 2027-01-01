@@ -1,5 +1,5 @@
 // Live mode (real accounts, backup and coaches) against stand-ins for Supabase, RevenueCat and
-// Anthropic, with the real coach server and the real delete-account function. Needs its own export, made with these keys:
+// OpenAI, with the real coach server and the real delete-account function. Needs its own export, made with these keys:
 //   EXPO_PUBLIC_SUPABASE_URL=http://localhost:8791 EXPO_PUBLIC_SUPABASE_ANON_KEY=anon-key
 //   EXPO_PUBLIC_SERVER_URL=http://localhost:8792 npx expo export --platform web --output-dir <dir>
 // Then: PLUMO_LIVE_DIR=<dir> node live.js   (skipped when PLUMO_LIVE_DIR is not set)
@@ -14,7 +14,7 @@ const { mock } = require('./mock-live');
 
 run('live', async () => {
   const m = mock(); await new Promise((r) => m.server.listen(8791, r));
-  const api = spawn('node', [path.join(__dirname, '../../server/coach-server.js')], { stdio: 'pipe', env: { ...process.env, PORT: '8792', HOST: '127.0.0.1', ANTHROPIC_API_KEY: m.keys.AI, SUPABASE_URL: 'http://localhost:8791', SUPABASE_ANON_KEY: m.keys.ANON, SUPABASE_SERVICE_ROLE_KEY: m.keys.SERVICE, REVENUECAT_SECRET_KEY: m.keys.RC, ANTHROPIC_BASE_URL: 'http://localhost:8791', REVENUECAT_API_URL: 'http://localhost:8791', ALLOWED_ORIGINS: 'http://localhost:8793' } });
+  const api = spawn('node', [path.join(__dirname, '../../server/coach-server.js')], { stdio: 'pipe', env: { ...process.env, PORT: '8792', HOST: '127.0.0.1', OPENAI_API_KEY: m.keys.AI, SUPABASE_URL: 'http://localhost:8791', SUPABASE_ANON_KEY: m.keys.ANON, REVENUECAT_SECRET_KEY: m.keys.RC, OPENAI_BASE_URL: 'http://localhost:8791', REVENUECAT_API_URL: 'http://localhost:8791', ALLOWED_ORIGINS: 'http://localhost:8793' } });
   process.on('exit', () => api.kill());
   const types = { '.js': 'text/javascript', '.html': 'text/html', '.ttf': 'font/ttf', '.png': 'image/png' };
   const site = http.createServer((q, s) => {

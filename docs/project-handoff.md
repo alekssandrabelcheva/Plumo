@@ -70,7 +70,7 @@ Expo SDK 58, React Native 0.88, plain JavaScript, no state, UI-kit or navigation
 | `src/suggestions.js` | Word, habit and goal ideas for setup and the Edit page |
 | `src/components.js` | Shared UI: Screen, Card, T, Input, Btn, Tick, Ring, Bars, Locked, RemoveBtn, ConfirmLink |
 | `src/screens/` | Today, Week, Goals, Journal, Coaches, Account, Paywall, Auth, Welcome, Edit, Review |
-| `server/coach-server.js` | Node server, no dependencies: `/coach` (Anthropic API, signed-in Premium users only), `/account/delete`, `/health` |
+| `server/coach-server.js` | Node server, no dependencies: `/coach` (OpenAI API, signed-in Premium users only), `/health` |
 
 **Stored data** is one blob `{ set, days }`. `set` holds: `year`, `onboarded`, `sample`, `word`, `statement`, `vision`, `areas` (5), today (which Today sections show: one, energy, areas, calm, people), `habits`, `goals` (with `ms` milestones), `trackers`, `people`, `calm`, `checkins` (by Monday), `reviews` (by year: `answers`, `word`, `snooze`, `done`, `goals`). `days` is keyed by `YYYY-MM-DD`. Any change to this shape needs a step in `migrate()` so saved data still opens; older data without `year` counts as 2027. The one thing is stored in the day’s top\[0\].t (the day keeps its three-item top list, so no migration was needed).
 
@@ -129,7 +129,7 @@ The owner asked for a project-manager-led review of the whole app: “bugs, feat
 
 - Never send journal, gratitude or year-review answers to the coach server.
 - No analytics or tracking.
-- The Anthropic API key, Supabase service-role key and RevenueCat secret key live only on the server, never in the app or `.env`.
+- The OpenAI API key and RevenueCat secret key live only on the server (the Supabase secret key only in the delete-account function), never in the app or `.env`.
 - Any change to the stored data needs a migration in `migrate()` for data that’s already saved.
 - Don’t use `toISOString()` for dates; use the local-date helpers in `utils.js`.
 - Keep dependencies minimal: no state library, UI kit or navigation library.
@@ -144,7 +144,7 @@ The README in the zip has step-by-step setup for each service.
 - [ ] Create the monthly and yearly subscriptions in App Store Connect and Google Play (7-day trial on yearly)
 - [ ] Set up RevenueCat: entitlement `premium`, default offering with Monthly and Annual; add the app keys to `.env` and the secret key to the server
 - [ ] Write real Terms of Service and a Privacy Policy and set their links (currently example.com placeholders)
-- [ ] Host the coach server with the Anthropic API key
+- [ ] Host the coach server with the OpenAI API key
 - [x] Change the bundle id in `app.json` (now `com.quietyear.plumo`)
 - [ ] Make an EAS development build and test on a real iPhone and Android phone
 - [ ] Decide on the free habit limit: 3 now, the user first suggested 2

@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { areaColor, areaColorOf, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
-import { AreaPicker, Btn, Card, RemoveBtn, Dot, Fold, Input, LinkBtn, Locked, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
+import { AreaPicker, Btn, Card, DatePicker, RemoveBtn, Dot, Fold, Input, LinkBtn, Locked, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
-import { fmtDate, goalPace, goalStatus, isValidIso, nid, pct, REVIEW_OPENS, reviewOpen } from '../utils';
+import { fmtDate, goalPace, goalStatus, nid, pct, REVIEW_OPENS, reviewOpen } from '../utils';
 
 function Vision() {
   const th = useTheme();
@@ -47,27 +47,6 @@ function Vision() {
         ))}
         <LinkBtn title="Rename, add or remove life areas in Edit →" onPress={() => open('Edit')} color={th.mute} />
       </Fold> : null}
-    </View>
-  );
-}
-
-function DueField({ value, onChange }) {
-  const { set } = useStore();
-  const th = useTheme();
-  const [txt, setTxt] = useState(value);
-  const [bad, setBad] = useState(false);
-  useEffect(() => setTxt(value), [value]);
-  const save = () => {
-    if (isValidIso(txt)) {
-      setBad(false);
-      onChange(txt);
-    } else setBad(true);
-  };
-  return (
-    <View style={{ gap: 2, flex: 1 }}>
-      <Input value={txt} onChangeText={(v) => { setTxt(v); setBad(false); }} onBlur={save} onSubmitEditing={save}
-        placeholder="YYYY-MM-DD" autoCapitalize="none" autoCorrect={false} keyboardType="numbers-and-punctuation" />
-      {bad ? <T v="small" c={th.danger}>Use YYYY-MM-DD, e.g. {set.year}-06-30</T> : null}
     </View>
   );
 }
@@ -122,16 +101,11 @@ function GoalCard({ g }) {
         <Step label="+" name={g.title} onPress={() => edit((x) => (x.cur = Math.round((x.cur + stepBy) * 100) / 100))} />
       </Row>
       <Fold title={`Details · milestones ${g.ms.filter((m) => m.d).length}/${g.ms.length} · due ${fmtDate(g.due)}`}>
-        <Row gap={16} style={{ alignItems: 'flex-start' }}>
-          <View style={{ flex: 1 }}>
-            <T v="small">Unit</T>
-            <Input value={g.unit} placeholder="books, km, €" onChangeText={(v) => edit((x) => (x.unit = v))} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T v="small">Due</T>
-            <DueField value={g.due} onChange={(v) => edit((x) => (x.due = v))} />
-          </View>
-        </Row>
+        <View>
+          <T v="small">Unit</T>
+          <Input value={g.unit} placeholder="books, km, €" onChangeText={(v) => edit((x) => (x.unit = v))} />
+        </View>
+        <DatePicker value={g.due} onChange={(v) => edit((x) => (x.due = v))} />
         <AreaPicker set={set} value={g.area} onChange={(id) => edit((x) => (x.area = id))} />
         {g.ms.map((m) => (
           <Row key={m.id} gap={2}>
@@ -144,7 +118,7 @@ function GoalCard({ g }) {
             <RemoveBtn compact label="×" name={m.t} onPress={() => remove('Milestone removed', (s) => { const x = s.goals.find((q) => q.id === g.id); if (x) x.ms = x.ms.filter((q) => q.id !== m.id); })} />
           </Row>
         ))}
-        <Input placeholder="Add a milestone…" value={ms} onChangeText={setMs} onSubmitEditing={addMs} returnKeyType="done" />
+        <Input placeholder="Add a milestone…" value={ms} onChangeText={setMs} onSubmitEditing={addMs} adds />
         <RemoveBtn label="Remove goal" name={g.title} onPress={() => remove(`“${g.title || 'Goal'}” removed`, (s) => { s.goals = s.goals.filter((q) => q.id !== g.id); })} />
       </Fold>
     </Card>
@@ -152,11 +126,14 @@ function GoalCard({ g }) {
 }
 
 function NewGoal() {
+  const targetRef = useRef(null);
   const { set, updateSet } = useStore();
   const [title, setTitle] = useState('');
   const [target, setTarget] = useState('');
   const [unit, setUnit] = useState('');
   const [area, setArea] = useState('');
+  const [due, setDue] = useState('');
+  const dueOn = due || `${set.year}-12-31`;
   const tNum = parseFloat(String(target).replace(',', '.'));
   const ok = title.trim() && isFinite(tNum) && tNum > 0;
   const add = () => {
@@ -164,21 +141,22 @@ function NewGoal() {
     updateSet((s) => {
       // The first goal of your own replaces the examples.
       if (s.sample) { s.goals = []; s.sample = false; }
-      s.goals.push({ id: nid('g'), title: title.trim(), area: s.areas.some((a) => a.id === area) ? area : '', cur: 0, target: tNum, unit: unit.trim(), due: `${set.year}-12-31`, ms: [] });
+      s.goals.push({ id: nid('g'), title: title.trim(), area: s.areas.some((a) => a.id === area) ? area : '', cur: 0, target: tNum, unit: unit.trim(), due: dueOn, ms: [] });
     });
     setTitle('');
     setTarget('');
     setUnit('');
+    setDue('');
   };
   return (
     <View style={{ gap: 12 }}>
-      <Input placeholder="Goal, e.g. Learn to swim" value={title} onChangeText={setTitle} />
+      <Input placeholder="Goal, e.g. Learn to swim" value={title} onChangeText={setTitle} next={title.trim() ? targetRef : undefined} />
       <Row gap={16}>
-        <Input style={{ flex: 1, minWidth: 0 }} placeholder="Target (e.g. 12)" value={target} onChangeText={setTarget} keyboardType="decimal-pad" />
-        <Input style={{ flex: 1, minWidth: 0 }} placeholder="Unit (e.g. lessons)" value={unit} onChangeText={setUnit} />
+        <Input ref={targetRef} style={{ flex: 1, minWidth: 0 }} placeholder="Target (e.g. 12)" value={target} onChangeText={setTarget} keyboardType="decimal-pad" />
+        <Input style={{ flex: 1, minWidth: 0 }} placeholder="Unit (e.g. lessons)" value={unit} onChangeText={setUnit} onSubmitEditing={add} />
       </Row>
       <AreaPicker set={set} value={area} onChange={setArea} />
-      <T v="small">Due 31 December {set.year}. You can change it after adding.</T>
+      <DatePicker value={dueOn} onChange={setDue} />
       <Btn title="Add goal" kind="primary" onPress={add} disabled={!ok} style={{ alignSelf: 'flex-start' }} />
     </View>
   );

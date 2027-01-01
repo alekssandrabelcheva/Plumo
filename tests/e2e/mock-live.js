@@ -1,4 +1,4 @@
-// Stand-ins for Supabase (sign-in, backups table), RevenueCat and Anthropic, so live mode can be
+// Stand-ins for Supabase (sign-in, backups table), RevenueCat and OpenAI, so live mode can be
 // tested without keys. Emails aren't sent: the code is always 123456 (a resent one 654321).
 const http = require('http');
 const SERVICE = 'sb_secret_test', ANON = 'anon-key', RC = 'rc-secret', AI = 'ai-secret';
@@ -114,10 +114,19 @@ function mock() {
         if (req.method === 'DELETE') { log.rcDeleted.push(id); return j(200, {}); }
         return j(200, { subscriber: { entitlements: log.premium[id] ? { premium: { expires_date: '2099-01-01T00:00:00Z' } } : {} } });
       }
-      if (at === 'POST /v1/messages') {
-        if (req.headers['x-api-key'] !== AI) return j(401, { error: { type: 'authentication_error' } });
+      if (at === 'POST /v1/responses') {
+        if (bearer !== AI) return j(401, { error: { code: 'invalid_api_key' } });
+        const ok = body.model && body.instructions && body.store === false && Array.isArray(body.input) && body.input[0].role === 'user'
+          && body.input.every((x) => ['user', 'assistant'].includes(x.role) && typeof x.content === 'string');
+        if (!ok) return j(400, { error: { code: 'invalid_request' } });
         log.coach.push(body);
-        return j(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: `Coach reply ${log.coach.length}` }] });
+        const said = (content, more = {}) => j(200, { status: 'completed', incomplete_details: null, output: [{ type: 'reasoning', summary: [] }, { type: 'message', role: 'assistant', content }], ...more });
+        if (log.ai === 'spend') return j(429, { error: { code: 'project_spend_limit_exceeded' } });
+        if (log.ai === 'refusal') return said([{ type: 'refusal', refusal: 'no' }]);
+        if (log.ai === 'filter') return said([{ type: 'output_text', text: 'Half' }], { status: 'incomplete', incomplete_details: { reason: 'content_filter' } });
+        if (log.ai === 'empty') return j(200, { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [{ type: 'reasoning', summary: [] }] });
+        if (log.ai === 'slow') return setTimeout(() => said([{ type: 'output_text', text: 'Slow reply' }]), 1500);
+        return said([{ type: 'output_text', text: `Coach reply ${log.coach.length}` }]);
       }
       return j(404, { message: `mock: ${at}` });
     });

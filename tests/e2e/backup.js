@@ -23,7 +23,8 @@ run('backup', async () => {
   await typeIn(p, p.getByPlaceholder('Password (8+ characters)'), 'first-pass-1');
   await p.getByRole('button', { name: 'Create account' }).click();
   await p.getByText('Skip setup').click();
-  await p.getByText('Save your recovery code. It unlocks your backup if you ever forget your password.').waitFor();
+  // The recovery code is never brought up on Today, only in Account.
+  await p.getByText('Customise Today').waitFor(); assert.equal(await p.getByText(/recovery code/i).count(), 0);
   await p.getByRole('tab', { name: 'Journal' }).click();
   await typeIn(p, p.getByPlaceholder('Write freely. Only you can read this.'), `Dear diary ${SECRET}`);
   await p.waitForTimeout(5500); // save (0.4 s) + quiet time before upload (4 s)
@@ -40,7 +41,8 @@ run('backup', async () => {
 
   // Backup page: status, recovery code, "I've saved it".
   await p.getByRole('tab', { name: 'Today' }).click();
-  await p.getByText('Show my code →').click();
+  await p.getByLabel('Account', { exact: true }).click();
+  await p.getByText(/^Your recovery code is here. Keep a copy/).click();
   await p.getByText('Backup and sync', { exact: true }).waitFor();
   await p.getByText(/^Backed up /).waitFor();
   const code = (await p.getByText(CODE_RE).textContent()).trim();
@@ -48,7 +50,7 @@ run('backup', async () => {
   await p.getByRole('button', { name: 'I’ve saved it' }).click();
   await p.getByText('Saved. Thank you.').waitFor();
   await shot(p, 'backup-page');
-  console.log('✓ Backup page shows the status and the recovery code; “I’ve saved it” hides the reminder');
+  console.log('✓ Backup page shows the status and the recovery code; only Account mentions the code');
 
   // A new phone: wipe everything but the account and the "server".
   const newPhone = async (pw) => {

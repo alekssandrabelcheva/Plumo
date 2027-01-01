@@ -87,8 +87,7 @@ Set in `src/config.js`:
    changed after you set up your own email sender (custom SMTP), and Supabase's own sender only writes to your
    team's addresses, 2 emails an hour.
 2. Put the project URL and **publishable** key (`sb_publishable_…`, the newer anon key) in `.env` as `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
-3. Give the server `SUPABASE_URL`, `SUPABASE_ANON_KEY` (checks sign-in tokens) and `SUPABASE_SERVICE_ROLE_KEY`
-   (a secret key, `sb_secret_…`, server only; used only to delete accounts, which Apple requires for any app with sign-up).
+3. Give the coach server `SUPABASE_URL` and `SUPABASE_ANON_KEY` (checks sign-in tokens). It needs no Supabase secret key.
 4. Set your real Terms and Privacy Policy links: `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_PRIVACY_URL`.
    Drafts to complete and have checked are in `docs/legal/`.
 5. Backup and sync: in the Supabase SQL editor, run `supabase/backups.sql` once. It creates the `backups`
@@ -111,32 +110,43 @@ Subscriptions must go through Apple's and Google's in-app purchase systems.
 
 ## Turn on the AI coaches (optional)
 
-1. Get an API key from the Anthropic Console.
-2. Start the coach server (Node 18+, nothing to install). It refuses to start unless `ANTHROPIC_API_KEY`,
-   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `REVENUECAT_SECRET_KEY` are all set.
-   For local testing only, `ALLOW_OPEN=1` starts it anyway, listening on 127.0.0.1, with the missing checks off:
+Try them on your computer first:
+
+1. Create an API key at platform.openai.com. In the project's limits, set a monthly spend limit and turn on the hard limit.
+2. Start the coach server (Node 18+, nothing to install). `ALLOW_OPEN=1` is for local testing only: it starts without
+   the sign-in and Premium checks, listening on 127.0.0.1:
    ```bash
    cd server
-   ALLOW_OPEN=1 HOST=0.0.0.0 ANTHROPIC_API_KEY=sk-ant-... node coach-server.js   # HOST=0.0.0.0 so your phone on the LAN can reach it
+   ALLOW_OPEN=1 HOST=0.0.0.0 OPENAI_API_KEY=sk-... node coach-server.js   # HOST=0.0.0.0 so your phone on the LAN can reach it
    ```
-   On Windows PowerShell: `$env:ALLOW_OPEN="1"; $env:HOST="0.0.0.0"; $env:ANTHROPIC_API_KEY="sk-ant-..."; node coach-server.js`
-3. Copy `.env.example` to `.env` and set your computer's LAN IP address (not `localhost`), for example:
+   On Windows PowerShell: `$env:ALLOW_OPEN="1"; $env:HOST="0.0.0.0"; $env:OPENAI_API_KEY="sk-..."; node coach-server.js`
+3. In `.env`, set your computer's LAN IP address (not `localhost`), for example:
    `EXPO_PUBLIC_SERVER_URL=http://192.168.1.20:8787`
 4. Restart Expo with `npx expo start -c`.
 
-To host it, any service that runs Node 18+ works (start command `npm start` in `server/`), or use `server/Dockerfile`.
-Behind the host's own proxy, set `TRUST_PROXY=1`. Only the coaches need it: account deletion is a Supabase function.
+Host it for real (needs RevenueCat first, because it refuses to start without the Premium check):
 
-Server settings (environment variables), besides the required secrets above: `PORT` (default 8787),
-`HOST` (default 0.0.0.0, or 127.0.0.1 with `ALLOW_OPEN=1`), `COACH_MODEL` (default `claude-sonnet-5-5`),
-`COACH_LIMIT_PER_HOUR` (per user, default 40), `IP_LIMIT_PER_HOUR` (per IP, checked before sign-in, default 120),
-`TRUST_PROXY=1` (only behind your own reverse proxy: rate-limit by `X-Forwarded-For`), `ALLOWED_ORIGINS`
-(comma-separated origins for browser CORS; leave empty for the phone app), `REVENUECAT_ENTITLEMENT` (default `premium`).
+1. At a host that runs Node 18+ or Docker (for example Railway), make a service from this GitHub repository with
+   `server` as its root directory, in an EU region. It uses `server/Dockerfile`, or the start command `npm start`.
+2. Add the settings `OPENAI_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the publishable key) and
+   `REVENUECAT_SECRET_KEY`. It won't start until all four are there, and it says which one is missing.
+3. Set `CLIENT_IP_HEADER` to the header in which the host puts the visitor's address (`x-real-ip` on Railway).
+   Without it, everyone shares one hourly limit.
+4. Set the health check path to `/health`. It must answer `{"ok":true}` at the public https address.
+5. Put that address in `EXPO_PUBLIC_SERVER_URL` and build the app again.
+
+Only the coaches need this server: account deletion is a Supabase function.
+
+Other settings: `PORT` (default 8787; most hosts set it), `HOST` (default 0.0.0.0, or 127.0.0.1 with `ALLOW_OPEN=1`),
+`COACH_MODEL` (default `gpt-6.2-sol`; must accept low reasoning effort), `COACH_LIMIT_PER_HOUR` (per user, default 40),
+`IP_LIMIT_PER_HOUR` (per IP, checked before sign-in, default 120), `TRUST_PROXY=1` (only behind your own reverse proxy:
+uses the last `X-Forwarded-For` entry), `ALLOWED_ORIGINS` (comma-separated origins for browser CORS; leave empty for the
+phone app), `REVENUECAT_ENTITLEMENT` (default `premium`). The limits are kept in memory, so run a single copy.
 Never run `ALLOW_OPEN=1` on the internet. The API key stays on the server and is never put in the app.
 Errors come back as `{ error, message }` with a stable `error` code: `bad_request`, `signed_out`, `not_premium`,
 `too_large`, `rate_limited`, `coach_unavailable`, `coach_declined`, `premium_check_unavailable`,
-`signin_check_unavailable`, `not_configured`, `delete_failed`. `GET /health` returns `{"ok":true}`.
-Deleting an account also deletes the person's RevenueCat customer record (best effort).
+`signin_check_unavailable`. `GET /health` returns `{"ok":true}`.
+OpenAI is asked not to store conversations, and gets a scrambled id per person instead of a name or email.
 Only a summary of the planner is sent to it; journal and gratitude text never are.
 
 ## Install it as a real app (optional)
@@ -162,5 +172,5 @@ The app id is `com.quietyear.plumo` on both stores (set in `app.json`). It can't
 - `src/utils.js`: dates (always local, never `toISOString()`), defaults, `migrate()` / `norm()`, stats, medals
 - `src/components.js`: shared UI
 - `src/screens/`: one file per screen (tabs, Welcome, Edit, Review, Auth, Paywall, Account)
-- `src/coach.js` + `server/coach-server.js`: AI coaches and account deletion
+- `src/coach.js` + `server/coach-server.js`: AI coaches
 - `marketing/`: the marketing page (index.html and screenshots)

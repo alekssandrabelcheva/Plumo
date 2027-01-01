@@ -169,3 +169,26 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
 - Careful: never point a released app at a different Supabase project without moving the accounts with their ids. Every account would look deleted, and phones would remove their planners.
 - `live.js` covers deleted, signed-out and offline phones. The SQL still has to be run on the real project; until then nothing is wiped.
 - The SQL is on the real project, and the deleted test account's second browser cleared itself (1 January 2027). For a second, existing account `account_exists` answers "yes", and its planner stayed through three reloads, one with an expired sign-in. Run that check again after any change to the SQL: a wrong "no" would remove someone's planner.
+
+## Coaches stay, on OpenAI (1 January 2027)
+
+- The owner keeps the coaches in the first release and chose OpenAI instead of Anthropic. `server/coach-server.js` calls OpenAI's Responses API: model `gpt-6.2-sol` (change it with `COACH_MODEL`), low reasoning effort, `store: false`, and a scrambled id per person for misuse checks. The coaches' instructions and limits are unchanged.
+- Ready to host: `/account/delete` and the Supabase secret key are gone from it, `CLIENT_IP_HEADER` makes the per-visitor limit work behind a host's proxy, and a restart lets replies under way finish. Steps in README, "Turn on the AI coaches".
+- It refuses to start without `REVENUECAT_SECRET_KEY`, so it goes live after RevenueCat (which needs the Apple Developer account). It can be tried on this Mac before that.
+- The app, marketing page, privacy draft, README and CLAUDE.md now name OpenAI. The published marketing and app previews still name Anthropic until they're published again.
+- Tests: `tests/coachServer.test.mjs` (in `unit.sh`) and `live.js`, with stand-ins. Not yet tried with a real OpenAI key, and the Dockerfile hasn't been built (no Docker on this Mac).
+
+## New logo, Enter key, recovery code (1 January 2027)
+
+- Logo: a tick whose long stroke is a feather (done, written, and "plume"). Source `assets/logo.svg`; iPhone light, dark and tinted icons, Android adaptive, one-colour and notification icons, and opening-screen images are made from it. `Logo` in `src/components.js` draws it in the header and on the sign-in page.
+- `Input` in `src/components.js` has `short` (grows, Enter finishes), `next` (Enter goes to that box), `adds` (Enter adds and stays; on an empty box it closes the keyboard). Long boxes get a Done button above the iPhone keyboard. Use these for new text boxes.
+- The recovery code is mentioned only in Account, never on Today. The reminder that backup is off or locked is now at the end of Today.
+- Tests: `tests/e2e/keyboard.js`; keyboard, keypad and icons also checked in the iPhone simulator. The published previews still show the old logo.
+
+## Colours, due-date calendar, opening screen (1 January 2027)
+
+- Three palettes in `src/theme.js`: Clay (the original), Ocean and Forest, each light and dark, each with its own eight life-area colours. Chosen in Account or on the first welcome page (`PalettePicker`). Saved on the phone under `plumo.palette`, not in the planner, so no `migrate()` step and no syncing. Use `useTheme()` for every colour; never write one into a screen.
+- The app icon and the opening screen stay in the Clay colours.
+- Due dates are picked from a calendar (`DatePicker` in `src/components.js`), for new and existing goals. Days before today can't be picked. The owner agreed to this extra.
+- Added `expo-splash-screen` (owner agreed). The logo stays up until the first page is ready (`hideOpening` in `App.js`), so there is no blank flash. Its settings are in `app.json`; `assets/splash.png` and `splash-dark.png` are now just the mark, square.
+- Tests: `tests/e2e/colours.js`.

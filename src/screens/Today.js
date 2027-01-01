@@ -370,8 +370,6 @@ export default function Today() {
         </Card>
       ) : null}
 
-      {isToday ? <BackupNudge /> : null}
-
       {set.today.energy ? (
         <Section title="Energy" right={<T v="small">{log.en ? `${log.en} of 10` : 'Tap 1 to 10'}</T>}>
           <View
@@ -433,7 +431,7 @@ export default function Today() {
                         style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' }}
                       >
                         <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: on ? 0 : 1, borderColor: th.line, backgroundColor: on ? col : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                          <Text allowFontScaling={false} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? '#fff' : th.mute }}>{n}</Text>
+                          <Text allowFontScaling={false} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? th.onRose : th.mute }}>{n}</Text>
                         </View>
                       </Pressable>
                     );
@@ -452,14 +450,14 @@ export default function Today() {
         <Section title="The one thing">
           <T v="small">{isToday ? 'Before bed: what mattered most today?' : 'What mattered most that day.'}</T>
           <Input
-            multiline
+            short
             style={{ fontFamily: F.serifItalic, fontSize: 19, lineHeight: 25 }}
             placeholder="One thing, in a few words…"
             value={log.top[0].t}
             accessibilityLabel="The one thing that mattered today"
             onChangeText={(v) => upd((d) => { d.top[0].t = v; })}
           />
-          <T v="small" mute>Saves as you type.</T>
+          <T v="small" mute>{log.top[0].t.trim() ? 'Saved.' : 'Saves as you type.'}</T>
         </Section>
       ) : null}
 
@@ -473,6 +471,8 @@ export default function Today() {
           )}
         </Row>
       ) : null}
+
+      {isToday ? <BackupNudge /> : null}
 
       <Btn kind="ghost" title="Customise Today" onPress={() => open('Customise')} style={{ alignSelf: 'center', marginTop: 8 }} />
     </Screen>

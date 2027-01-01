@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTheme } from './theme';
 import { defaults, getDay, isValidIso, migrate, monday, today } from './utils';
 
 // Data saved before accounts existed lived under this key. The first account that
@@ -357,12 +358,13 @@ export function useNav() {
 
 // Shown when saved data exists but can't be read. Nothing is overwritten.
 function LoadError({ onRetry }) {
+  const th = useTheme();
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16, backgroundColor: '#fbf8f5' }}>
-      <Text style={{ fontSize: 18, color: '#2d2420', textAlign: 'center' }}>Your planner couldn’t be opened just now.</Text>
-      <Text style={{ fontSize: 14, color: '#76685f', textAlign: 'center' }}>Nothing has been changed or lost. Try again, or restart the app.</Text>
-      <Pressable accessibilityRole="button" onPress={onRetry} style={{ minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: '#7c4434', justifyContent: 'center' }}>
-        <Text style={{ color: '#fff', fontSize: 15 }}>Try again</Text>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16, backgroundColor: th.bg }}>
+      <Text style={{ fontSize: 18, color: th.ink, textAlign: 'center' }}>Your planner couldn’t be opened just now.</Text>
+      <Text style={{ fontSize: 14, color: th.mute, textAlign: 'center' }}>Nothing has been changed or lost. Try again, or restart the app.</Text>
+      <Pressable accessibilityRole="button" onPress={onRetry} style={{ minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: th.fill, justifyContent: 'center' }}>
+        <Text style={{ color: th.onRose, fontSize: 15 }}>Try again</Text>
       </Pressable>
     </View>
   );

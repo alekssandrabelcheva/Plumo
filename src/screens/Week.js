@@ -154,6 +154,8 @@ function Checkin({ mon }) {
       cur[k] = v;
       s.checkins[mon] = cur;
     });
+  const hardRef = useRef(null);
+  const nextRef = useRef(null);
   const ins = checkinInsights(set, days);
   const { premium } = useBilling();
   return (
@@ -175,9 +177,9 @@ function Checkin({ mon }) {
             })}
           </Row>
           <T v="small">If you use a coach, it can read your check-in to help with your week.</T>
-          <Input placeholder="What went well?" value={c.good} onChangeText={(v) => edit('good', v)} />
-          <Input placeholder="What was hard?" value={c.hard} onChangeText={(v) => edit('hard', v)} />
-          <Input placeholder="One focus for next week" value={c.next} onChangeText={(v) => edit('next', v)} />
+          <Input short next={hardRef} placeholder="What went well?" value={c.good} onChangeText={(v) => edit('good', v)} />
+          <Input ref={hardRef} short next={nextRef} placeholder="What was hard?" value={c.hard} onChangeText={(v) => edit('hard', v)} />
+          <Input ref={nextRef} short placeholder="One focus for next week" value={c.next} onChangeText={(v) => edit('next', v)} />
         </>
       )}
       {!premium ? (

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { CormorantGaramond_500Medium_Italic } from '@expo-google-fonts/cormorant-garamond/500Medium_Italic';
@@ -10,7 +11,8 @@ import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
 import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
 import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold';
 
-import { F, useTheme } from './src/theme';
+import { F, usePalette, useTheme } from './src/theme';
+import { Logo } from './src/components';
 import { NavProvider, StoreProvider, TABS, useNav, useStore } from './src/store';
 import Today from './src/screens/Today';
 import Week from './src/screens/Week';
@@ -48,7 +50,10 @@ function Header() {
   return (
     <View style={{ paddingTop: insets.top + 6, paddingBottom: 4, paddingHorizontal: 20, backgroundColor: th.bg, borderBottomWidth: 0.5, borderBottomColor: th.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ fontFamily: F.serif, fontSize: 24, color: th.ink }}>Plumo</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Logo size={24} />
+          <Text style={{ fontFamily: F.serif, fontSize: 24, color: th.ink }}>Plumo</Text>
+        </View>
         {inTabs ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Pressable onPress={() => open('Edit')} accessibilityRole="button" accessibilityLabel="Edit your plan: habits, goals, people and life areas" hitSlop={6} style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' }}>
@@ -176,7 +181,7 @@ function UndoBar({ above = 0 }) {
       >
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.sans, fontSize: 15, color: th.bg }}>{undo.label}</Text>
         <Pressable onPress={undoRemove} accessibilityRole="button" accessibilityLabel="Undo" style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
-          <Text style={{ fontFamily: F.sansBold, fontSize: 15, color: th.dark ? '#7c4434' : '#f1c3b4' }}>Undo</Text>
+          <Text style={{ fontFamily: F.sansBold, fontSize: 15, color: th.undo }}>Undo</Text>
         </Pressable>
       </View>
     </View>
@@ -231,7 +236,6 @@ function ReviewPrompt() {
   );
 }
 
-// An account is required: signed-out people see the sign-up screen.
 // One broken screen shouldn't blank the whole app: show a calm message and a way back.
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -257,6 +261,7 @@ class ErrorBoundary extends React.Component {
 
 function SafeShell() {
   const th = useTheme();
+  useEffect(hideOpening, []);
   const { setTab } = useNav();
   return (
     <ErrorBoundary bg={th.bg} ink={th.ink} mute={th.mute} deep={th.deep} onDeep={th.onRose} onReset={() => setTab('Today')}>
@@ -265,12 +270,17 @@ function SafeShell() {
   );
 }
 
+// The opening screen stays until the first page is ready, so nothing blank shows in between.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+const hideOpening = () => { SplashScreen.hideAsync().catch(() => {}); };
+
+// An account is required: signed-out people see the sign-up screen.
 function Gate() {
   const th = useTheme();
   const { user, ready } = useAuth();
   // Signed out or account deleted: that account's reminders stop.
   const signedOut = ready && !user;
-  React.useEffect(() => { if (signedOut) cancelReminders(); }, [signedOut]);
+  React.useEffect(() => { if (signedOut) { hideOpening(); cancelReminders(); } }, [signedOut]);
   if (!PREVIEW_ALLOWED && (AUTH_MODE === 'preview' || BILLING_MODE === 'preview')) {
     return (
       <View style={{ flex: 1, backgroundColor: th.bg, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }}>
@@ -308,9 +318,18 @@ export default function App() {
     DMSans_500Medium,
     DMSans_600SemiBold,
   });
-  if (!loaded && !error) return null;
+  const palette = usePalette();
+  const ready = (loaded || !!error) && !!palette;
+  const th = useTheme();
+  // Gate and SafeShell hide the opening screen; this is for the rarer pages before them.
+  useEffect(() => {
+    if (!ready) return undefined;
+    const id = setTimeout(hideOpening, 1500);
+    return () => clearTimeout(id);
+  }, [ready]);
+  if (!ready) return null;
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ backgroundColor: th.bg }}>
       <AuthProvider>
         <BillingProvider>
           <Gate />

@@ -16,7 +16,7 @@ function Setup() {
   const th = useTheme();
   const dev = typeof __DEV__ !== 'undefined' && __DEV__;
   const steps = [
-    'In the server folder, run: ALLOW_OPEN=1 ANTHROPIC_API_KEY=your-key node coach-server.js',
+    'In the server folder, run: ALLOW_OPEN=1 OPENAI_API_KEY=your-key node coach-server.js',
     'Copy .env.example to .env in the app folder.',
     'Set EXPO_PUBLIC_SERVER_URL to http://YOUR-COMPUTER-IP:8787 (your LAN IP, not localhost, when using a phone).',
     'Restart Expo with npx expo start -c.',
@@ -27,7 +27,7 @@ function Setup() {
         <T v="h3">{dev ? 'Coaches need their server' : 'Coaches are on their way'}</T>
         {dev ? (
           <>
-            <T>The coaches use a small server that keeps the Anthropic API key safe, so it never lives inside the app.</T>
+            <T>The coaches use a small server that keeps the OpenAI API key safe, so it never lives inside the app.</T>
             {steps.map((st, i) => (
               <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
                 <Text style={{ fontFamily: F.sansMed, color: th.mute, fontSize: 14, width: 18 }}>{i + 1}.</Text>

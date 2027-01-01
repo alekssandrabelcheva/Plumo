@@ -19,4 +19,5 @@ cp src/storePlans.js tests/tmp/storePlans.mjs
 sed "s#'../src/storePlans.js'#'./tmp/storePlans.mjs'#" tests/storePlans.test.mjs > tests/storePlans-copy.mjs
 node tests/storePlans-copy.mjs
 node tests/deleteAccount.test.mjs
+node tests/coachServer.test.mjs
 TZ=Europe/Athens node tests/connected.test.mjs

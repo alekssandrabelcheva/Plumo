@@ -33,10 +33,10 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 
 `tests/e2e/lib.js` holds the shared helpers (seed a signed-in preview account, read settings + all year keys, etc.).
 
-Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
+Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, the coach server, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
 
 `live.js` tests live mode: sign-up and password-reset codes, offline start, backup on several phones, the coach and
-account deletion, through the real coach server, with `mock-live.js` standing in for Supabase, RevenueCat and Anthropic.
+account deletion, through the real coach server, with `mock-live.js` standing in for Supabase, RevenueCat and OpenAI.
 It needs its own export; the command is at the top of the file. `run-all.sh` skips it unless `PLUMO_LIVE_DIR` is set.
 
 Tips: type with click + `keyboard.type` (not `fill`), wait ~700 ms before reading storage (saves are delayed 400 ms),

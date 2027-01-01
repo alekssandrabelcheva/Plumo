@@ -6,16 +6,12 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#fbf8f5",
-      "dark": {
-        "image": "./assets/splash.png",
-        "backgroundColor": "#1a1513"
-      }
-    },
     "ios": {
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
       "bundleIdentifier": "com.quietyear.plumo",
       "supportsTablet": true,
       "requireFullScreen": true,
@@ -29,8 +25,9 @@
     "android": {
       "package": "com.quietyear.plumo",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#fbf8f5"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-mono.png",
+        "backgroundColor": "#fbf1ea"
       },
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
@@ -47,10 +44,24 @@
     },
     "plugins": [
       "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#fbf8f5",
+          "dark": {
+            "image": "./assets/splash-dark.png",
+            "backgroundColor": "#1a1513"
+          }
+        }
+      ],
       "expo-sharing",
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification-icon.png",
           "color": "#7c4434",
           "enableRemoteNotifications": false
         }

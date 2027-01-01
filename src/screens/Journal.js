@@ -41,7 +41,7 @@ export default function Journal() {
 
       <Card>
         <T v="h3">Past entries</T>
-        <Input placeholder="Search your journal…" value={q} onChangeText={setQ} autoCorrect={false} clearButtonMode="while-editing" />
+        <Input placeholder="Search your journal…" value={q} onChangeText={setQ} autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />
         {entries.length === 0 ? (
           <T v="empty">{q.trim() ? 'Nothing matches that search.' : 'Your entries will gather here.'}</T>
         ) : (

@@ -7,7 +7,7 @@ import { useAuth } from '../auth';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import { GOAL_IDEAS, HABIT_IDEAS, WORDS } from '../suggestions';
-import { AreaPicker, AreasEditor, Btn, Chip, Dot, Input, LinkBtn, NumberField, Row, SwitchRow, T, Tick } from '../components';
+import { AreaPicker, AreasEditor, Btn, Chip, Dot, Input, LinkBtn, NumberField, PalettePicker, Row, SwitchRow, T, Tick } from '../components';
 import { isReading, nextAreaColor, nid, thousands, today, TODAY_SECTIONS } from '../utils';
 
 const STEPS = ['hello', 'word', 'areas', 'habits', 'goals', 'today', 'done'];
@@ -70,6 +70,7 @@ export default function Welcome({ again, newYear, onClose }) {
   const [gTitle, setGTitle] = useState('');
   const [gTarget, setGTarget] = useState('');
   const [gUnit, setGUnit] = useState('');
+  const targetRef = useRef(null);
   const [gMsg, setGMsg] = useState('');
   const step = STEPS[i];
   // "Write your own" is at the bottom of its page: bring all its fields above the keyboard.
@@ -191,6 +192,13 @@ export default function Welcome({ again, newYear, onClose }) {
             : `Let’s shape your ${YEAR} in about a minute: a word for the year, the parts of life that matter to you, a few habits and goals, and what you’d like to see each day.`}
         </T>
         <T v="small">You can change any of it later with Edit at the top of the app.</T>
+        {again || newYear ? null : (
+          <View style={{ gap: 10, paddingTop: 12 }}>
+            <T v="label">Pick your colours</T>
+            <PalettePicker />
+            <T v="small">You can change them in Account whenever you like.</T>
+          </View>
+        )}
       </View>
     );
   } else if (step === 'word') {
@@ -243,7 +251,7 @@ export default function Welcome({ again, newYear, onClose }) {
         </View>
         {habits.length < maxH ? (
           <View style={{ gap: 10, paddingTop: 6 }}>
-            <Input placeholder="Or write your own…" value={custom} onChangeText={setCustom} onSubmitEditing={addCustomHabit} returnKeyType="done" onFocus={toEnd} />
+            <Input placeholder="Or write your own…" value={custom} onChangeText={setCustom} onSubmitEditing={addCustomHabit} adds onFocus={toEnd} />
             {custom.trim() ? (
               <>
                 <AreaPicker set={local} value={customArea} onChange={setCustomArea} />
@@ -277,12 +285,12 @@ export default function Welcome({ again, newYear, onClose }) {
         </View>
         {goals.length < maxG ? (
           <View style={{ gap: 10, paddingTop: 6 }}>
-            <Input placeholder="Or write your own goal…" value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} onFocus={toEnd} />
+            <Input placeholder="Or write your own goal…" next={gTitle.trim() ? targetRef : undefined} value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} onFocus={toEnd} />
             {gTitle.trim() ? (
               <>
                 <Row gap={16}>
-                  <Input style={{ flex: 1 }} placeholder="Target, e.g. 12" value={gTarget} onChangeText={(v) => { setGTarget(v); setGMsg(''); }} keyboardType="decimal-pad" onFocus={toEnd} />
-                  <Input style={{ flex: 1 }} placeholder="Unit, e.g. lessons" value={gUnit} onChangeText={setGUnit} onFocus={toEnd} />
+                  <Input ref={targetRef} style={{ flex: 1 }} placeholder="Target, e.g. 12" value={gTarget} onChangeText={(v) => { setGTarget(v); setGMsg(''); }} keyboardType="decimal-pad" onFocus={toEnd} />
+                  <Input style={{ flex: 1 }} placeholder="Unit, e.g. lessons" value={gUnit} onChangeText={setGUnit} onSubmitEditing={addCustomGoal} onFocus={toEnd} />
                 </Row>
                 {gMsg ? <T v="label" c={th.danger} accessibilityLiveRegion="polite">{gMsg}</T> : null}
                 <Btn small title="Add" kind="primary" onPress={addCustomGoal} disabled={!(gT > 0)} style={{ alignSelf: 'flex-start' }} />

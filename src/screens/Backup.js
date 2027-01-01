@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { F, useTheme } from '../theme';
 import { useAuth } from '../auth';
@@ -22,6 +22,7 @@ export function UnlockForm({ onSkip }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const needPw = !sync.hasPendingPassword();
+  const pwRef = useRef(null);
 
   const run = async (fn) => {
     if (busy) return;
@@ -69,11 +70,14 @@ export function UnlockForm({ onSkip }) {
           autoCapitalize="characters"
           autoCorrect={false}
           accessibilityLabel="Recovery code"
+          next={needPw ? pwRef : undefined}
+          onSubmitEditing={needPw ? undefined : unlock}
           style={{ fontFamily: mono, letterSpacing: 1 }}
         />
       ) : null}
       {!useCode || needPw ? (
         <Input
+          ref={pwRef}
           value={pw}
           onChangeText={setPw}
           placeholder={useCode ? 'Your current password' : 'Password'}
@@ -137,7 +141,8 @@ export function SyncGate({ children }) {
   return children;
 }
 
-// A quiet reminder on Today when backup needs a hand. "Not now" hides it until next launch.
+// A quiet reminder at the end of Today when nothing is being backed up. "Not now" hides it until next
+// launch. The recovery code is never brought up here: it lives in Account.
 let hiddenThisLaunch = false;
 export function BackupNudge() {
   const th = useTheme();
@@ -154,9 +159,6 @@ export function BackupNudge() {
   } else if (st === 'off') {
     text = 'Back up your planner, so it’s safe if you lose or change your phone.';
     action = 'Turn on backup';
-  } else if (sync.on && !sync.codeSaved) {
-    text = 'Save your recovery code. It unlocks your backup if you ever forget your password.';
-    action = 'Show my code';
   } else return null;
   return (
     <Card style={{ gap: 6 }}>

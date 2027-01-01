@@ -98,7 +98,7 @@ export default function QuickAdd({ onClose, drafts, setDrafts }) {
     body = (
       <>
         {header(mode === 'thought' ? 'A thought' : 'Grateful for')}
-        <Input multiline autoFocus value={text} onChangeText={setText} style={{ minHeight: 110 }}
+        <Input multiline ownDone autoFocus value={text} onChangeText={setText} style={{ minHeight: 110 }}
           placeholder={mode === 'thought' ? 'Whatever is on your mind. Only you can read this.' : 'Something small from today…'}
           accessibilityLabel={mode === 'thought' ? 'A thought' : 'Something you’re grateful for'} />
         <Pressable onPress={saveText} disabled={!text.trim()} accessibilityRole="button" accessibilityState={{ disabled: !text.trim() }}

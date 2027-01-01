@@ -1,9 +1,9 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import React, { useContext, useEffect, useId, useRef, useState } from 'react';
+import { InputAccessoryView, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { areaColor, F, mix, useTheme } from './theme';
+import { areaColor, F, mix, PALETTES, setPalette, usePalette, useTheme } from './theme';
 import { useNav } from './store';
-import { AREA_PRESETS, MAX_AREAS } from './utils';
+import { AREA_PRESETS, DAY_LETTER, fmtDay, iso, MAX_AREAS, MONTHS, parse, today } from './utils';
 
 // ---------- Layout ----------
 
@@ -82,8 +82,25 @@ export function T({ v = 'body', c, mute, style, children, ...rest }) {
 
 // ---------- Inputs ----------
 
-export const Input = React.forwardRef(function Input({ style, multiline, big, ...rest }, ref) {
+// short: a few words or a sentence. The box grows, but Enter finishes instead of starting a new line.
+// next: a ref to the box Enter moves on to. adds: Enter adds what's typed and stays for another;
+// on an empty box it closes the keyboard. Long boxes (multiline) get a Done button above the iPhone
+// keyboard, because Enter starts a new line there; ownDone: the page has its own button for that.
+export const Input = React.forwardRef(function Input({ style, multiline: long, short, next, adds, ownDone, big, onSubmitEditing, ...rest }, ref) {
   const th = useTheme();
+  const multiline = long || short;
+  const doneBar = long && !ownDone && Platform.OS === 'ios';
+  const barId = `done-${useId()}`;
+  const stay = !!next || rest.blurOnSubmit === false || (adds && !!(rest.value || '').trim());
+  const enter = long ? null : {
+    returnKeyType: next ? 'next' : 'done',
+    submitBehavior: stay ? 'submit' : 'blurAndSubmit',
+    blurOnSubmit: !!short || !stay, // for the web build, where a growing box needs it or Enter adds a line
+    onSubmitEditing: (e) => {
+      if (onSubmitEditing) onSubmitEditing(e);
+      if (next && next.current) next.current.focus();
+    },
+  };
   const reveal = useContext(RevealCtx);
   const box = useRef(null);
   const atEnd = useRef(true);
@@ -99,6 +116,7 @@ export const Input = React.forwardRef(function Input({ style, multiline, big, ..
     },
   } : null;
   return (
+    <>
     <TextInput
       ref={(el) => {
         box.current = el;
@@ -111,15 +129,38 @@ export const Input = React.forwardRef(function Input({ style, multiline, big, ..
       style={[
         styles.input,
         { color: th.ink, borderBottomColor: th.line },
-        multiline && { minHeight: 88, paddingTop: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: th.line, borderRadius: 10, paddingHorizontal: 12 },
+        multiline && { minHeight: short ? 48 : 88, paddingTop: 10, paddingBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: th.line, borderRadius: 10, paddingHorizontal: 12 },
         big && { fontFamily: F.serif, fontSize: 34, minHeight: 60 },
         style,
       ]}
+      inputAccessoryViewID={doneBar ? barId : undefined}
+      {...enter}
       {...follow}
       {...rest}
     />
+    {doneBar ? (
+      <InputAccessoryView nativeID={barId} backgroundColor={th.bg}>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: th.line }}>
+          <Pressable onPress={() => Keyboard.dismiss()} accessibilityRole="button" accessibilityLabel="Done" style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
+            <Text style={{ fontFamily: F.sansBold, fontSize: 16, color: th.deep }}>Done</Text>
+          </Pressable>
+        </View>
+      </InputAccessoryView>
+    ) : null}
+    </>
   );
 });
+
+// The Plumo mark: a tick whose long stroke is a feather (a plume, and a quill). Same drawing as assets/logo.svg.
+export function Logo({ size = 26 }) {
+  const th = useTheme();
+  return (
+    <Svg width={size} height={size} viewBox="176 156 682 682" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <Path d="M418 790 C388 570 470 300 838 176 C852 306 830 410 774 490 L690 498 L736 540 C662 636 556 708 418 790Z" fill={th.rose} />
+      <Path d="M196 560 C178 530 200 496 234 506 C310 540 370 610 418 700 C486 570 580 440 716 322 C610 450 520 600 452 786 C442 816 400 818 388 788 C346 690 276 606 196 560Z" fill={th.deep} />
+    </Svg>
+  );
+}
 
 // Keeps whatever is typed (empty, "1.", "1,5") and saves a number on blur.
 // integer: whole numbers only ("7,342" and "7 342" paste fine); an empty field saves 0.
@@ -493,7 +534,7 @@ export function AreasEditor({ areas, onRename, onRemove, onAdd }) {
       ) : (
         <View style={{ gap: 10 }}>
           <Row gap={10}>
-            <Input style={{ flex: 1, minWidth: 0 }} placeholder="Your own life area…" value={name} onChangeText={setName} onSubmitEditing={() => add(name)} returnKeyType="done" />
+            <Input style={{ flex: 1, minWidth: 0 }} placeholder="Your own life area…" value={name} onChangeText={setName} onSubmitEditing={() => add(name)} adds />
             {name.trim() ? <Btn small kind="primary" title="Add" onPress={() => add(name)} /> : null}
           </Row>
           {ideas.length ? (
@@ -616,6 +657,86 @@ export function Locked({ text, reason, onLeave }) {
       <T v="small">{text}</T>
       <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>Unlock with Premium →</Text>
     </Pressable>
+  );
+}
+
+// The three colour palettes, shown in their own colours. Tapping one changes the app at once.
+export function PalettePicker() {
+  const th = useTheme();
+  const chosen = usePalette();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Colours" style={{ flexDirection: 'row', gap: 10 }}>
+      {Object.keys(PALETTES).map((id) => {
+        const p = PALETTES[id];
+        const c = p[th.dark ? 'dark' : 'light'];
+        const on = id === chosen;
+        return (
+          <Pressable key={id} onPress={() => setPalette(id)} accessibilityRole="radio" accessibilityLabel={p.name} accessibilityState={{ checked: on }} aria-checked={on}
+            style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: on ? c.deep : c.line, backgroundColor: c.bg }, pressed && { opacity: 0.8 }]}>
+            <View style={{ flexDirection: 'row' }}>
+              {[c.fill, c.rose, c.track].map((x, i) => (
+                <View key={x + i} style={{ width: 24, height: 24, borderRadius: 12, marginLeft: i ? -7 : 0, backgroundColor: x, borderWidth: 1.5, borderColor: c.bg }} />
+              ))}
+            </View>
+            <Text style={{ fontFamily: on ? F.sansBold : F.sans, fontSize: 14, color: on ? c.deep : c.mute }}>{p.name}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+// A date shown as a button; tapping it opens a month to pick from, tapping a day closes it.
+// Days before today can't be picked.
+export function DatePicker({ value, onChange, label = 'Due' }) {
+  const th = useTheme();
+  const [openCal, setOpenCal] = useState(false);
+  const [month, setMonth] = useState(value.slice(0, 7));
+  const now = today();
+  const y = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7)) - 1;
+  const move = (n) => setMonth(iso(new Date(y, m + n, 1, 12)).slice(0, 7));
+  const lead = (new Date(y, m, 1, 12).getDay() + 6) % 7;
+  const count = new Date(y, m + 1, 0, 12).getDate();
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => iso(new Date(y, m, i + 1, 12)))];
+  while (cells.length % 7) cells.push(null);
+  const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+  const d = parse(value);
+  const text = `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable
+        onPress={() => { Keyboard.dismiss(); setMonth((value < now ? now : value).slice(0, 7)); setOpenCal(!openCal); }}
+        accessibilityRole="button" accessibilityLabel={`${label} ${text}. Change the date`} accessibilityState={{ expanded: openCal }}
+        style={({ pressed }) => [{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 0.5, borderBottomColor: th.line }, pressed && { opacity: 0.5 }]}>
+        <T>{label} {text}</T>
+        <T v="label" c={th.deep}>{openCal ? 'Close' : 'Change'}</T>
+      </Pressable>
+      {openCal ? (
+        <View>
+          <DateNav label={`${MONTHS[m]} ${y}`} unit="month" onPrev={month > now.slice(0, 7) ? () => move(-1) : null} onNext={() => move(1)} />
+          <Row gap={0}>{DAY_LETTER.map((l, i) => <T key={i} v="small" style={{ flex: 1, textAlign: 'center' }}>{l}</T>)}</Row>
+          {weeks.map((w, k) => (
+            <Row key={k} gap={0}>
+              {w.map((day, i) => {
+                if (!day) return <View key={i} style={{ flex: 1, height: 44 }} />;
+                const on = day === value;
+                const past = day < now;
+                return (
+                  <Pressable key={i} disabled={past} onPress={() => { onChange(day); setOpenCal(false); }}
+                    accessibilityRole="button" accessibilityLabel={fmtDay(day)} accessibilityState={{ selected: on, disabled: past }}
+                    style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? th.fill : 'transparent', borderWidth: day === now && !on ? 1 : 0, borderColor: th.rose }}>
+                      <Text allowFontScaling={false} style={{ fontFamily: on ? F.sansBold : F.sans, fontSize: 15, color: on ? th.onRose : past ? th.track : th.ink }}>{Number(day.slice(8))}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </Row>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 

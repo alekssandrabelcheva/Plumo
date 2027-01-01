@@ -160,7 +160,7 @@ export default function Edit() {
           <Locked text={`The free plan has room for ${FREE.habits} habits. Remove one, or go Premium for more.`} reason="Track as many habits as you like with Premium." onLeave={keep} />
         ) : (
           <View style={{ gap: 8 }}>
-            <Input placeholder="New habit…" value={hName} onChangeText={setHName} onSubmitEditing={() => addHabit()} returnKeyType="done" blurOnSubmit={false} />
+            <Input placeholder="New habit…" value={hName} onChangeText={setHName} onSubmitEditing={() => addHabit()} adds />
             {hName.trim() ? (
               <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
                 <AreaDots set={s} value={hArea} onChange={setHArea} />
@@ -195,12 +195,12 @@ export default function Edit() {
           <Locked text={`The free plan has room for ${FREE.goals} goals. Remove one, or go Premium for more.`} reason="Set as many goals as you like with Premium." onLeave={keep} />
         ) : (
           <View style={{ gap: 8 }}>
-            <Input placeholder="New goal…" value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} />
+            <Input placeholder="New goal…" next={gTitle.trim() ? targetRef : undefined} value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} />
             {gMsg ? <T v="label" c={th.danger} accessibilityLiveRegion="polite">{gMsg}</T> : null}
             {gTitle.trim() ? (
               <Row gap={12}>
                 <Input ref={targetRef} style={{ flex: 1, minWidth: 0 }} placeholder="Target" value={gTarget} onChangeText={(v) => { setGTarget(v); setGMsg(''); }} keyboardType="decimal-pad" />
-                <Input style={{ flex: 1, minWidth: 0 }} placeholder="Unit" value={gUnit} onChangeText={setGUnit} />
+                <Input style={{ flex: 1, minWidth: 0 }} placeholder="Unit" value={gUnit} onChangeText={setGUnit} onSubmitEditing={addGoal} />
                 <Btn small kind="primary" title="Add" onPress={addGoal} disabled={!(gT > 0)} />
               </Row>
             ) : null}
@@ -213,7 +213,7 @@ export default function Edit() {
         <ListRows items={s.calm} field="t" placeholder="Calm moment" removedLabel={() => 'Calm moment will be removed'}
           onRename={(id, v) => editIn('calm', id, (x) => (x.t = v))}
           onRemove={(it, label) => d.drop(label, (x) => { x.calm = x.calm.filter((q) => q.id !== it.id); })} />
-        <Input placeholder="Add a calm moment…" value={calmTxt} onChangeText={setCalmTxt} onSubmitEditing={addCalm} returnKeyType="done" blurOnSubmit={false} />
+        <Input placeholder="Add a calm moment…" value={calmTxt} onChangeText={setCalmTxt} onSubmitEditing={addCalm} adds />
       </Section>
 
       <Section title="People I love" sub={s.today.people ? 'A nudge on Today when it’s been a while.' : 'Turned off on Today. Switch it on in Customise Today.'}>
@@ -231,7 +231,7 @@ export default function Edit() {
             </Row>
           </View>
         ))}
-        <Input placeholder="Add someone…" value={person} onChangeText={setPerson} onSubmitEditing={addPerson} returnKeyType="done" blurOnSubmit={false} />
+        <Input placeholder="Add someone…" value={person} onChangeText={setPerson} onSubmitEditing={addPerson} adds />
         {person.trim() ? (
           <Row style={{ flexWrap: 'wrap' }} gap={8}>
             {[3, 7, 14, 30].map((n) => (

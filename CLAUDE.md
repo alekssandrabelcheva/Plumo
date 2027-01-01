@@ -6,7 +6,7 @@ and `tests/README.md`. `docs/project-handoff.md` is a copy of the owner's handof
 
 ## Rules (from the owner's spec; don't break them)
 - No analytics. Never send journal, gratitude or year-review text to the coach server.
-- The Anthropic API key lives only on the coach server (`server/`), never in the app.
+- The OpenAI API key lives only on the coach server (`server/`), never in the app.
 - Any change to the shape of stored data needs a step in `migrate()` in `src/utils.js` for data already saved.
 - Never use `toISOString()` for dates (use the local-date helpers in `src/utils.js`).
 - Minimal dependencies: no state library, UI kit or navigation library.

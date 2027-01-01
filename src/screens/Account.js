@@ -6,7 +6,7 @@ import { useBilling } from '../billing';
 import { removeAccountData, useNav, useStore } from '../store';
 import { statusLine, useSync } from '../sync';
 import { LINKS } from '../config';
-import { Btn, Card, ConfirmLink, Input, LinkBtn, Row, Screen, T } from '../components';
+import { Btn, Card, ConfirmLink, Input, LinkBtn, PalettePicker, Row, Screen, T } from '../components';
 import { HealthCard, RemindersCard } from './Connected';
 
 export default function Account() {
@@ -41,6 +41,12 @@ export default function Account() {
       <Card>
         <T v="small">Name</T>
         <Input value={name} onChangeText={setName} onBlur={saveName} onSubmitEditing={saveName} autoCapitalize="words" />
+      </Card>
+
+      <Card>
+        <T v="h3">Colours</T>
+        <PalettePicker />
+        <T v="small">Changes on this phone straight away. Light or dark follows your phone’s setting.</T>
       </Card>
 
       <Card>
@@ -87,6 +93,7 @@ export default function Account() {
           <T v="med" c={th.deep}>Open →</T>
         </Row>
         <T v="small">{statusLine(sync.status)} Locked with your password before it leaves this phone. Save a backup file there too.</T>
+        {sync.on ? <T v="small" c={sync.codeSaved ? undefined : th.deep}>{sync.codeSaved ? 'Your recovery code is here.' : 'Your recovery code is here. Keep a copy: it unlocks your backup if you forget your password.'}</T> : null}
       </Card>
 
       <RemindersCard />
@@ -95,7 +102,7 @@ export default function Account() {
       <Card>
         <T v="h3">Your data</T>
         <T v="small">
-          Your planner, journal and gratitude are kept on this phone and, with backup on, in an encrypted copy that can’t be read without your password or recovery code. Your account holds your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to Anthropic, the company that runs the AI. Numbers from Apple Health or Health Connect are only included if you allow it. Your journal, gratitude and year review are never sent to a coach.
+          Your planner, journal and gratitude are kept on this phone and, with backup on, in an encrypted copy that can’t be read without your password or recovery code. Your account holds your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to OpenAI, the company that runs the AI. Numbers from Apple Health or Health Connect are only included if you allow it. Your journal, gratitude and year review are never sent to a coach.
         </T>
         <Row gap={18} style={{ flexWrap: 'wrap' }}>
           <LinkBtn title="Privacy Policy" onPress={() => Linking.openURL(LINKS.privacy)} color={th.mute} />

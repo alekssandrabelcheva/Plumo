@@ -6,7 +6,7 @@ import { F, useTheme } from '../theme';
 import { friendlyAuthError, needsConfirm, useAuth } from '../auth';
 import { rememberPassword } from '../sync';
 import { LINKS } from '../config';
-import { Btn, Input, LinkBtn, T } from '../components';
+import { Btn, Input, LinkBtn, Logo, T } from '../components';
 
 export default function Auth() {
   const th = useTheme();
@@ -105,6 +105,7 @@ export default function Auth() {
         contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 28, paddingTop: insets.top + 56, paddingBottom: insets.bottom + 32, gap: 14, maxWidth: 480, width: '100%', alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled"
       >
+        <Logo size={56} />
         <Text style={{ fontFamily: F.serif, fontSize: 52, lineHeight: 56, color: th.ink }}>Plumo</Text>
         <Text style={{ fontFamily: F.serifItalic, fontSize: 22, lineHeight: 28, color: th.deep, marginBottom: 28 }}>
           A quiet place for a big year.
