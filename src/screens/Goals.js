@@ -5,7 +5,7 @@ import { useNav, useStore } from '../store';
 import { AreaPicker, Btn, Card, RemoveBtn, Dot, Fold, Input, LinkBtn, Locked, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
-import { fmtDate, isValidIso, nid, pct } from '../utils';
+import { fmtDate, isValidIso, nid, pct, REVIEW_OPENS, reviewOpen } from '../utils';
 
 function Vision() {
   const th = useTheme();
@@ -215,9 +215,13 @@ export default function Goals() {
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <T v="h3">{set.year} in review</T>
-            <T v="small">Your year in numbers, and a few questions to look back on.</T>
+            <T v="small">
+              {reviewOpen(set)
+                ? 'Your year in numbers, and a few questions to look back on.'
+                : `Opens on ${REVIEW_OPENS.label}, when there’s a year to look back on.`}
+            </T>
           </View>
-          <LinkBtn title="Open →" onPress={() => open('Review')} />
+          {reviewOpen(set) ? <LinkBtn title="Open →" onPress={() => open('Review')} /> : null}
         </Row>
       </Card>
     </Screen>

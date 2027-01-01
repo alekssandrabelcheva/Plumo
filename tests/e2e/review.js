@@ -4,7 +4,7 @@ const lib = require('./lib');
 
 lib.run('review', async () => {
   const premium = process.argv[3] !== 'free';
-  const { b, p, errs } = await lib.start({ clock: new Date('2027-12-05T10:00:00') });
+  const { b, p, errs } = await lib.start({ clock: new Date('2027-12-14T10:00:00') });
   const shot = (n) => lib.shot(p, `r-${n}${premium ? '' : '-free'}`);
   const data = async () => (await lib.data(p, 'local-t', 0)).set;
   await p.goto(lib.URL);
@@ -30,12 +30,18 @@ lib.run('review', async () => {
       ] }, days }));
   }, premium);
   await p.reload();
-  await p.getByText('2027 is almost done.').waitFor(); await shot('1-prompt'); console.log('✓ December pop-up appears on 5 Dec 2027');
+  await p.getByText('Year of').waitFor(); await p.waitForTimeout(500);
+  assert.equal(await p.getByText('2027 is almost done.').count(), 0);
+  await p.getByRole('tab', { name: 'Goals' }).click();
+  await p.getByText('Opens on 15 December, when there’s a year to look back on.').waitFor();
+  console.log('✓ 14 Dec: no pop-up, and Goals says the review opens on 15 December (no way in)');
+  await p.clock.setSystemTime(new Date('2027-12-16T10:00:00')); await p.reload();
+  await p.getByText('2027 is almost done.').waitFor(); await shot('1-prompt'); console.log('✓ pop-up appears on 16 Dec 2027');
   await p.getByText('Remind me in a week').click(); await p.waitForTimeout(700);
-  assert.equal((await data()).reviews['2027'].snooze, '2027-12-12');
+  assert.equal((await data()).reviews['2027'].snooze, '2027-12-23');
   await p.reload(); await p.getByText('Year of').waitFor(); await p.waitForTimeout(500);
-  assert.equal(await p.getByText('2027 is almost done.').count(), 0); console.log('✓ "Remind me in a week" snoozes until 12 Dec');
-  await p.clock.setSystemTime(new Date('2027-12-13T10:00:00')); await p.reload();
+  assert.equal(await p.getByText('2027 is almost done.').count(), 0); console.log('✓ "Remind me in a week" snoozes until 23 Dec');
+  await p.clock.setSystemTime(new Date('2027-12-24T10:00:00')); await p.reload();
   await p.getByText('2027 is almost done.').waitFor(); console.log('✓ pop-up back after the week');
   await p.getByText('Start my year review').click();
   await p.getByText('Your year in numbers').waitFor(); await shot('2-review-top');

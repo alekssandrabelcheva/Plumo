@@ -4,7 +4,7 @@ import { areaColorOf, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
 import { Bars, Btn, Card, Dot, Input, LinkBtn, Locked, ProgressBar, Row, Screen, T } from '../components';
-import { MONTHS, MOODS, REVIEW_QUESTIONS, thousands, today, yearInfo, yearStats } from '../utils';
+import { MONTHS, MOODS, REVIEW_OPENS, REVIEW_QUESTIONS, reviewOpen, thousands, today, yearInfo, yearStats } from '../utils';
 
 function Num({ n, label }) {
   const th = useTheme();
@@ -29,13 +29,24 @@ export default function Review() {
   const st = yearStats(set, days, year);
   const info = yearInfo(year);
   const r = set.reviews[year] || { answers: {}, word: '', done: false };
-  const over = today() > `${year}-11-30`;
+  const over = reviewOpen(set);
   const edit = (fn) =>
     updateSet((s) => {
       const cur = s.reviews[year] || { answers: {}, word: '', snooze: null, done: false, goals: [] };
       fn(cur);
       s.reviews[year] = cur;
     });
+  // Reached before it opens (say, from an old link): say when it opens instead.
+  if (!reviewOpen(set)) {
+    return (
+      <Screen>
+        <View style={{ gap: 10, paddingTop: 12 }}>
+          <T v="hero">{year} in review</T>
+          <T mute>Your year review opens on {REVIEW_OPENS.label}, when there’s a year to look back on. Until then, keep living it.</T>
+        </View>
+      </Screen>
+    );
+  }
   const finish = () =>
     edit((c) => {
       c.done = true;

@@ -141,7 +141,7 @@ function UndoBar() {
   );
 }
 
-// Shown once per app start from 1 December of the plan year until the year's review is done.
+// Shown once per app start from 15 December of the plan year until the year's review is done.
 function ReviewPrompt() {
   const th = useTheme();
   const insets = useSafeAreaInsets();

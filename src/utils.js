@@ -569,9 +569,14 @@ export const REVIEW_QUESTIONS = [
   { id: 'carry', q: 'What do you want to carry into next year?' },
 ];
 
-// Show the December prompt: from 1 December of the plan year until the review is done.
+// Show the review prompt: from 15 December of the plan year until the review is done.
+// The year review opens on 15 December of the plan year (and stays open after the year ends).
+export const REVIEW_OPENS = { month: 12, day: 15, label: '15 December' };
+export function reviewOpen(set, t = today()) {
+  return t >= `${set.year}-12-15`;
+}
 export function reviewDue(set, t = today()) {
-  if (t < `${set.year}-12-01`) return false;
+  if (!reviewOpen(set, t)) return false;
   const r = set.reviews[set.year];
   if (r && r.done) return false;
   return !(r && r.snooze && t < r.snooze);

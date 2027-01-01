@@ -68,3 +68,9 @@ assert.equal(U.norm({ en: 0 }, '2027-01-05').en, null); assert.equal(U.norm({ en
 assert.equal(U.thousands(2.5), '2.5'); assert.equal(U.thousands(12500), '12,500'); ok('thousands keeps decimals');
 const ty = Number(U.today().slice(0, 4));
 assert(!/\d{4}$/.test(U.fmtDay(`${ty}-03-02`))); assert(U.fmtDay(`${ty - 1}-03-02`).endsWith(` ${ty - 1}`)); assert(U.fmtDay(`${ty + 1}-03-02`).endsWith(` ${ty + 1}`)); ok('fmtDay adds the year only for other years');
+
+{ const s = { year: 2027, reviews: {} };
+  assert.equal(U.reviewOpen(s, '2027-12-14'), false); assert.equal(U.reviewOpen(s, '2027-12-15'), true); assert.equal(U.reviewOpen(s, '2028-01-03'), true);
+  assert.equal(U.reviewDue(s, '2027-12-01'), false); assert.equal(U.reviewDue(s, '2027-12-15'), true);
+  assert.equal(U.reviewDue({ year: 2027, reviews: { 2027: { done: true } } }, '2027-12-20'), false);
+  ok('year review opens on 15 December of the plan year, not before'); }
