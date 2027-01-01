@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { areaColor, F, useTheme } from '../theme';
 import { useNav } from '../store';
@@ -7,7 +7,7 @@ import { FREE } from '../config';
 import { HABIT_IDEAS } from '../suggestions';
 import { AreasEditor, Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, Row, SwitchRow, T } from '../components';
 import { SheetPage, useDraft } from '../sheet';
-import { MAX_AREAS, nextAreaColor, nid, thousands } from '../utils';
+import { MAX_AREAS, nextAreaColor, nid, thousands, today } from '../utils';
 
 // Small colour dots to pick a life area; the chosen one gets a ring, tap it again for none.
 function AreaDots({ set, value, onChange }) {
@@ -66,6 +66,8 @@ export default function Edit() {
   const [gTitle, setGTitle] = useState('');
   const [gTarget, setGTarget] = useState('');
   const [gUnit, setGUnit] = useState('');
+  const [gMsg, setGMsg] = useState('');
+  const targetRef = useRef(null);
   const [calmTxt, setCalmTxt] = useState('');
   const [person, setPerson] = useState('');
   const [every, setEvery] = useState(7);
@@ -74,16 +76,27 @@ export default function Edit() {
   const goalsFull = !premium && realGoals >= FREE.goals;
   const gT = parseFloat(String(gTarget).replace(',', '.'));
 
+  // A new goal needs its number before it can be saved: stay here, say so, and go to that field.
+  const ready = () => {
+    if (!gTitle.trim() || gT > 0 || goalsFull) return true;
+    setGMsg('Add a target number for this goal, or clear it to carry on.');
+    if (targetRef.current) targetRef.current.focus();
+    return false;
+  };
   // Leaving for another page keeps what was changed here.
-  const go = (fn) => {
+  const keep = () => {
+    if (!ready()) return false;
     if (d.dirty || pending) d.save(undefined, pending || undefined);
-    fn();
+    return true;
+  };
+  const go = (fn) => {
+    if (keep()) fn();
   };
   const editIn = (list, id, fn) => d.edit((x) => { const it = x[list].find((q) => q.id === id); if (it) fn(it); });
   const addHabit = (name = hName, area = hArea) => {
     const n = name.trim();
     if (!n || habitsFull) return;
-    d.edit((x) => { x.habits.push({ id: nid('h'), name: n, area: x.areas.some((a) => a.id === area) ? area : '' }); });
+    d.edit((x) => { x.habits.push({ id: nid('h'), from: today(), name: n, area: x.areas.some((a) => a.id === area) ? area : '' }); });
     setHName('');
   };
   const addGoal = () => {
@@ -92,7 +105,7 @@ export default function Edit() {
       if (x.sample) { x.goals = []; x.sample = false; }
       x.goals.push({ id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: `${x.year}-12-31`, ms: [] });
     });
-    setGTitle(''); setGTarget(''); setGUnit('');
+    setGTitle(''); setGTarget(''); setGUnit(''); setGMsg('');
   };
   const addCalm = () => {
     const v = calmTxt.trim();
@@ -108,10 +121,10 @@ export default function Edit() {
     setEvery(7);
   };
   // Typed into an "add" field but not added yet: Save adds it too.
-  const typed = [hName.trim(), calmTxt.trim(), person.trim(), gTitle.trim() && gT > 0 ? gTitle.trim() : ''].some(Boolean);
+  const typed = [hName.trim(), calmTxt.trim(), person.trim(), goalsFull ? '' : gTitle.trim()].some(Boolean);
   const pending = typed
     ? (x) => {
-        if (hName.trim() && (premium || x.habits.length < FREE.habits)) x.habits.push({ id: nid('h'), name: hName.trim(), area: x.areas.some((a) => a.id === hArea) ? hArea : '' });
+        if (hName.trim() && (premium || x.habits.length < FREE.habits)) x.habits.push({ id: nid('h'), from: today(), name: hName.trim(), area: x.areas.some((a) => a.id === hArea) ? hArea : '' });
         if (calmTxt.trim()) x.calm.push({ id: nid('c'), t: calmTxt.trim() });
         if (person.trim()) x.people.push({ id: nid('p'), name: person.trim(), every, last: null });
         if (gTitle.trim() && gT > 0) {
@@ -123,7 +136,7 @@ export default function Edit() {
   const unused = HABIT_IDEAS.filter((i) => !s.habits.some((h) => h.name === i.name)).slice(0, 4);
 
   return (
-    <SheetPage title="Edit your plan" d={d} pending={pending}>
+    <SheetPage title="Edit your plan" d={d} pending={pending} ready={ready}>
       <Pressable onPress={() => go(() => open('Customise'))} accessibilityRole="button" style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: th.line }}>
         <View style={{ flex: 1 }}>
           <T v="med">Customise Today</T>
@@ -144,7 +157,7 @@ export default function Edit() {
           </View>
         ))}
         {habitsFull ? (
-          <Locked text={`The free plan has room for ${FREE.habits} habits. Remove one, or go Premium for more.`} reason="Track as many habits as you like with Premium." />
+          <Locked text={`The free plan has room for ${FREE.habits} habits. Remove one, or go Premium for more.`} reason="Track as many habits as you like with Premium." onLeave={keep} />
         ) : (
           <View style={{ gap: 8 }}>
             <Input placeholder="New habit…" value={hName} onChangeText={setHName} onSubmitEditing={() => addHabit()} returnKeyType="done" blurOnSubmit={false} />
@@ -179,13 +192,14 @@ export default function Edit() {
           </View>
         ))}
         {goalsFull ? (
-          <Locked text={`The free plan has room for ${FREE.goals} goals. Remove one, or go Premium for more.`} reason="Set as many goals as you like with Premium." />
+          <Locked text={`The free plan has room for ${FREE.goals} goals. Remove one, or go Premium for more.`} reason="Set as many goals as you like with Premium." onLeave={keep} />
         ) : (
           <View style={{ gap: 8 }}>
-            <Input placeholder="New goal…" value={gTitle} onChangeText={setGTitle} />
+            <Input placeholder="New goal…" value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} />
+            {gMsg ? <T v="label" c={th.danger} accessibilityLiveRegion="polite">{gMsg}</T> : null}
             {gTitle.trim() ? (
               <Row gap={12}>
-                <Input style={{ flex: 1, minWidth: 0 }} placeholder="Target" value={gTarget} onChangeText={setGTarget} keyboardType="decimal-pad" />
+                <Input ref={targetRef} style={{ flex: 1, minWidth: 0 }} placeholder="Target" value={gTarget} onChangeText={(v) => { setGTarget(v); setGMsg(''); }} keyboardType="decimal-pad" />
                 <Input style={{ flex: 1, minWidth: 0 }} placeholder="Unit" value={gUnit} onChangeText={setGUnit} />
                 <Btn small kind="primary" title="Add" onPress={addGoal} disabled={!(gT > 0)} />
               </Row>

@@ -75,6 +75,9 @@ const COACH_ERRORS = {
   bad_request: 'Something went wrong sending that. Try again.',
 };
 
+// An error whose words are meant for the person. Anything else stays out of sight.
+const say = (text) => Object.assign(new Error(text), { friendly: true });
+
 export async function askCoach(coach, messages, context, token) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45000);
@@ -86,12 +89,12 @@ export async function askCoach(coach, messages, context, token) {
       signal: ctrl.signal,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.reply) throw new Error(COACH_ERRORS[data.error] || data.message || COACH_ERRORS.coach_unavailable);
+    if (!res.ok || !data.reply) throw say(COACH_ERRORS[data.error] || COACH_ERRORS.coach_unavailable);
     return data.reply;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('The coach took too long to answer. Try again in a moment.');
-    if (e instanceof TypeError) throw new Error('Can’t reach the coach. Check your connection and try again.');
-    throw e;
+    if (e.name === 'AbortError') throw say('The coach took too long to answer. Try again in a moment.');
+    if (e.friendly) throw e;
+    throw say('Can’t reach the coach. Check your connection and try again.');
   } finally {
     clearTimeout(timer);
   }

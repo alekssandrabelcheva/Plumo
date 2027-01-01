@@ -20,16 +20,21 @@ run('welcome', async () => {
   await p.getByText('Continue').click();
   await p.getByText('Pick your habits').waitFor(); await noSkip();
   for (const h of ['Move for 30 minutes', 'Read 20 pages']) await p.getByText(h, { exact: true }).click();
+  // Typed but not added: Continue adds it.
   await type('Or write your own…', 'Water the plants');
-  await p.getByText('Add', { exact: true }).click();
-  await p.getByText('3 of 3 chosen').waitFor();
+  await p.getByText('Continue').click(); await p.getByText('Choose your goals').waitFor();
+  await p.getByText('Back').click(); await p.getByText('3 of 3 chosen').waitFor();
   assert.equal(await p.getByRole('checkbox', { name: 'Deep work block' }).getAttribute('aria-disabled'), 'true');
   await shot(p, 'w-4-habits'); console.log('✓ habits: 2 ideas + 1 custom, 4th blocked at free limit');
   await p.getByText('Continue').click();
   await p.getByText('Choose your goals').waitFor(); await noSkip();
   await p.getByText('Run a 10K', { exact: true }).click();
-  await type('Or write your own goal…', 'Learn to draw'); await type('Target, e.g. 12', '30'); await type('Unit, e.g. lessons', 'sketches');
-  await p.getByText('Add', { exact: true }).click(); await p.getByText('2 of 2 chosen').waitFor(); await shot(p, 'w-5-goals'); console.log('✓ goals: 1 idea + 1 custom');
+  await type('Or write your own goal…', 'Learn to draw');
+  // No number yet: Continue stays here and says what's missing.
+  await p.getByText('Continue').click(); await p.getByText('Add a target number for this goal, or clear it to carry on.').waitFor();
+  await type('Target, e.g. 12', '30'); await type('Unit, e.g. lessons', 'sketches');
+  await p.getByText('Continue').click(); await p.getByText('Your Today page').waitFor();
+  await p.getByText('Back').click(); await p.getByText('2 of 2 chosen').waitFor(); await shot(p, 'w-5-goals'); console.log('✓ goals: 1 idea + 1 custom');
   await p.getByText('Continue').click();
   await p.getByText('Your Today page').waitFor(); await noSkip();
   await typeIn(p, p.getByLabel('Water daily goal'), '8', { clear: true, blur: true });

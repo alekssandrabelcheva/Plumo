@@ -14,7 +14,12 @@ run('acct', async () => {
   await p.getByText('Create your account').waitFor(); await shot(p, 'a-signup'); console.log('✓ sign-up screen shown first (no planner on the device yet)');
   await p.getByText('Create account', { exact: true }).click();
   await p.getByText('Add your name.').waitFor();
-  await type('Your name', 'Ana'); await type('Email', 'ana@example'); await type('Password (8+ characters)', 'short');
+  await type('Your name', 'Ana');
+  const focused = () => p.evaluate(() => document.activeElement.getAttribute('placeholder'));
+  await p.keyboard.press('Enter'); assert.equal(await focused(), 'Email', 'next goes to Email');
+  await p.keyboard.type('ana@example'); await p.keyboard.press('Enter'); assert.equal(await focused(), 'Password (8+ characters)', 'next goes to Password');
+  await p.keyboard.type('short');
+  assert(await p.getByText(/can’t be read without your password or recovery code/).isVisible());
   await p.getByText('Create account', { exact: true }).click(); await p.getByText('That email doesn’t look right.').waitFor();
   await type('Email', '.com'); await p.getByText('Create account', { exact: true }).click();
   await p.getByText('Use a password of at least 8 characters.').waitFor(); console.log('✓ validation messages');

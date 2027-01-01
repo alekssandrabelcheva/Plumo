@@ -19,9 +19,9 @@ The code lives on GitHub at [alekssandrabelcheva/Plumo](https://github.com/aleks
 | Short notes | `HANDOFF.md` in the repo |
 | Copy of this doc | `docs/project-handoff.md` in the repo (this doc is the up-to-date one) |
 | Live previews | The two claude.ai pages in the next section |
-| Laptop copy | `~/Desktop/Masterplan` (shared in Remote Control; unzip `Plumo-masterplan.zip` or clone the repo there) |
+| Laptop copy | `~/Developer/Plumo`, outside iCloud (shared in Remote Control; unzip `Plumo-masterplan.zip` or clone the repo there) |
 
-**State on 31 December 2026 (evening):** a full team review was run and its findings fixed; everything is on `main` (commit `62a3740`), tested and pushed, and both preview pages are updated. The parked `wip/life-areas` branch is merged and can be deleted. Details in “Team review, 31 December” below. To work on the laptop, run a Claude Code session there in `~/Desktop/Masterplan`; the owner’s other project, Metrivo (`~/Desktop/Metrivo`), is separate and untouched.
+**State on 31 December 2026 (evening):** a full team review was run and its findings fixed; everything is on `main` (commit `62a3740`), tested and pushed, and both preview pages are updated. The parked `wip/life-areas` branch is merged and can be deleted. Details in “Team review, 31 December” below. To work on the laptop, run a Claude Code session there in `~/Developer/Plumo`; the owner’s other project, Metrivo (`~/Desktop/Metrivo`), is separate and untouched.
 
 The two preview pages below stay online between sessions. Updating them needs a session on the same Claude account.
 
@@ -145,7 +145,7 @@ The README in the zip has step-by-step setup for each service.
 - [ ] Set up RevenueCat: entitlement `premium`, default offering with Monthly and Annual; add the app keys to `.env` and the secret key to the server
 - [ ] Write real Terms of Service and a Privacy Policy and set their links (currently example.com placeholders)
 - [ ] Host the coach server with the Anthropic API key
-- [ ] Change the bundle id `com.yourname.plumo` in `app.json`
+- [x] Change the bundle id in `app.json` (now `com.quietyear.plumo`)
 - [ ] Make an EAS development build and test on a real iPhone and Android phone
 - [ ] Decide on the free habit limit: 3 now, the user first suggested 2
 
@@ -171,6 +171,6 @@ Open questions for the owner: step import from Apple Health / Health Connect (ne
 - **Calmer year view:** one row for the year and Days | Weeks, faint future days, a one-line legend. Goal pace moved to the Goals tab.
 - **Reminders:** an optional morning and evening notification, set on the Account page. The evening one stays quiet when the day is already filled in.
 - **Apple Health / Health Connect:** read-only. Steps, water, exercise, sleep and mindful minutes fill in the daily targets when Health has a higher number. Exercise, Sleep and Mindful minutes are new daily targets, off until turned on. Coaches only see these numbers with permission.
-- **Needs Plumo’s own app build for Health** (an EAS development build), not Expo Go. The native setup was checked with expo prebuild but not yet on a real phone.
+- **Needs Plumo’s own app build for Health** (an EAS development build), not Expo Go. The native setup was checked with expo prebuild and Health works on a real iPhone (1 January 2027); Android is not yet tried on a real phone.
 - **Tabs at the bottom** with a + for a thought (goes to today’s journal), gratitude, a habit tick or a glass of water.
 - **Tests:** unit tests and 16 browser suites pass; iOS and Android bundles build.

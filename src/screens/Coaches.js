@@ -122,7 +122,7 @@ export default function Coaches() {
       const reply = await askCoach(id, next, buildContext(set, days, hide), await token());
       setChats((c) => ({ ...c, [id]: [...(c[id] || []), { role: 'assistant', content: reply }] }));
     } catch (e) {
-      setErr("Couldn't reach your coach just now. Check the coach server is running and try again.");
+      setErr(e.friendly ? e.message : 'Can’t reach the coach. Check your connection and try again.');
       // Put the message back so it isn't lost.
       setChats((c) => ({ ...c, [id]: (c[id] || []).slice(0, -1) }));
       setText(v);

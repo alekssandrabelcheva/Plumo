@@ -30,6 +30,9 @@ const MAX_BYTES = 15 * 1024 * 1024;
 export const cloud = {
   async get(uid) {
     if (AUTH_MODE === 'live') {
+      // Without a sign-in the server answers "no backup", which must never look like a real answer.
+      const { data: s } = await getSupabase().auth.getSession();
+      if (!s || !s.session) throw new Error('offline: no session');
       const { data, error } = await getSupabase().from('backups').select('rev, keys, data').eq('user_id', uid).maybeSingle();
       if (error) throw error;
       return data || null;
@@ -84,6 +87,7 @@ export function SyncProvider({ children }) {
   const keysRef = useRef(null); // the locked copies of the data key, as last seen
   const pendingKeys = useRef(null); // new locked copies still to upload
   const replaceRemote = useRef(false); // "start a new backup": overwrite, don't merge
+  const preferRemote = useRef(false); // first unlock on this phone: the backup's plan wins
   const busy = useRef(false);
   const again = useRef(false);
   const stopped = useRef(false);
@@ -117,6 +121,7 @@ export function SyncProvider({ children }) {
         const row = await cloud.get(uid);
         if (row) keysRef.current = row.keys;
         const local = storeRef.current.snapshot();
+        if (preferRemote.current) local.setT = 0;
         let merged = local;
         let toRemote = true;
         if (row && !replaceRemote.current) {
@@ -133,6 +138,7 @@ export function SyncProvider({ children }) {
           merged = m.merged;
           toRemote = m.toRemote;
           if (m.toLocal) storeRef.current.applyMerged(merged);
+          preferRemote.current = false;
         }
         if (!toRemote && !pendingKeys.current) {
           saveMeta({ rev: row.rev, at: Date.now() });
@@ -174,6 +180,9 @@ export function SyncProvider({ children }) {
         const byCode = !dk && code ? V.unlockWithCode(row.keys, uid, code) : null;
         if (!dk && !byCode) return 'wrong';
         keysRef.current = row.keys;
+        // This phone has never synced, so its plan is at most a fresh setup made while the backup
+        // was locked. It must not replace the real habits and goals. Days are merged as always.
+        if (meta.current.rev == null) preferRemote.current = true;
         if (byCode) {
           dk = byCode;
           // Unlocked with the code (say, after a password reset): lock it with the
@@ -292,7 +301,7 @@ export function SyncProvider({ children }) {
   const stop = useCallback(() => {
     stopped.current = true;
   }, []);
-  const skipFirstCheck = useCallback(() => setFirstCheck('done'), []);
+  const skipFirstCheck = useCallback(() => setFirstCheck('skipped'), []);
   const retryFirstCheck = useCallback(async () => {
     setFirstCheck('waiting');
     try {

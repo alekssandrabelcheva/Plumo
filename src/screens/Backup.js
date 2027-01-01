@@ -15,7 +15,8 @@ export function UnlockForm({ onSkip }) {
   const th = useTheme();
   const sync = useSync();
   const { checkPassword } = useAuth();
-  const [useCode, setUseCode] = useState(false);
+  // Just signed in and still locked: that password was tried and doesn't open it, so a reset came between.
+  const [useCode, setUseCode] = useState(() => sync.hasPendingPassword());
   const [pw, setPw] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,7 @@ export function UnlockForm({ onSkip }) {
     <View style={{ gap: 12 }}>
       <T mute>
         {useCode
-          ? 'Enter the recovery code you saved when you turned on backup.'
+          ? 'Your planner is backed up and locked. If you’ve reset your password, enter the recovery code you saved when you turned on backup.'
           : 'Your planner is backed up and locked with your password. Enter it to bring everything to this phone.'}
       </T>
       {useCode ? (
@@ -87,7 +88,7 @@ export function UnlockForm({ onSkip }) {
         <Btn kind="fill" title={busy ? 'Unlocking…' : 'Unlock'} onPress={unlock} disabled={busy} />
         {busy ? <ActivityIndicator color={th.mute} /> : null}
       </Row>
-      <LinkBtn title={useCode ? 'Use my password instead' : 'I reset my password: use my recovery code'} onPress={() => { setUseCode(!useCode); setMsg(''); }} />
+      <LinkBtn title={useCode ? 'Use a password instead' : 'I reset my password: use my recovery code'} onPress={() => { setUseCode(!useCode); setMsg(''); }} />
       <View style={{ gap: 2, paddingTop: 8 }}>
         <T v="small">Lost your recovery code too? You can start a new backup from what’s on this phone. The old backup is replaced and can’t be opened again.</T>
         <ConfirmLink label="Start a new backup" onConfirm={startNew} />

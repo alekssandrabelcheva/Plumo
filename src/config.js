@@ -2,25 +2,27 @@
 
 import { Platform } from 'react-native';
 
-const env = (k) => (process.env[k] || '').trim();
+// Each key must be written out in full as process.env.EXPO_PUBLIC_X: Expo swaps in the value
+// at build time by looking for that exact text. process.env[name] is always empty in a store build.
+const clean = (v) => (v || '').trim();
 
 // Preview mode (accounts on the device, free "Premium") is only for development and the
 // web preview. A phone build without keys shows a "not set up" screen instead of quietly
 // giving away Premium. EXPO_PUBLIC_ALLOW_PREVIEW=1 overrides this for test builds.
 export const PREVIEW_ALLOWED =
-  (typeof __DEV__ !== 'undefined' && __DEV__) || Platform.OS === 'web' || env('EXPO_PUBLIC_ALLOW_PREVIEW') === '1';
+  (typeof __DEV__ !== 'undefined' && __DEV__) || Platform.OS === 'web' || clean(process.env.EXPO_PUBLIC_ALLOW_PREVIEW) === '1';
 
 // Supabase (accounts). Leave empty to run sign-up in on-device preview mode.
-export const SUPABASE_URL = env('EXPO_PUBLIC_SUPABASE_URL');
-export const SUPABASE_ANON_KEY = env('EXPO_PUBLIC_SUPABASE_ANON_KEY');
+export const SUPABASE_URL = clean(process.env.EXPO_PUBLIC_SUPABASE_URL);
+export const SUPABASE_ANON_KEY = clean(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
 
 // RevenueCat (subscriptions through the App Store / Google Play). Leave empty for preview mode.
-export const REVENUECAT_IOS_KEY = env('EXPO_PUBLIC_REVENUECAT_IOS_KEY');
-export const REVENUECAT_ANDROID_KEY = env('EXPO_PUBLIC_REVENUECAT_ANDROID_KEY');
+export const REVENUECAT_IOS_KEY = clean(process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY);
+export const REVENUECAT_ANDROID_KEY = clean(process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY);
 export const ENTITLEMENT = 'premium';
 
 // Your server (coach + account deletion). See server/coach-server.js.
-export const SERVER_URL = env('EXPO_PUBLIC_SERVER_URL').replace(/\/$/, '');
+export const SERVER_URL = clean(process.env.EXPO_PUBLIC_SERVER_URL).replace(/\/$/, '');
 
 // Shown when the store can't be asked for live prices (preview, or offline).
 // The real prices are set in App Store Connect / Google Play Console.
@@ -42,8 +44,8 @@ export const PREMIUM_FEATURES = [
 
 // Links the paywall must show (Apple requires Terms and Privacy). Replace with your real pages.
 export const LINKS = {
-  terms: env('EXPO_PUBLIC_TERMS_URL') || 'https://example.com/plumo/terms',
-  privacy: env('EXPO_PUBLIC_PRIVACY_URL') || 'https://example.com/plumo/privacy',
+  terms: clean(process.env.EXPO_PUBLIC_TERMS_URL) || 'https://example.com/plumo/terms',
+  privacy: clean(process.env.EXPO_PUBLIC_PRIVACY_URL) || 'https://example.com/plumo/privacy',
   manageIOS: 'https://apps.apple.com/account/subscriptions',
   manageAndroid: 'https://play.google.com/store/account/subscriptions',
 };

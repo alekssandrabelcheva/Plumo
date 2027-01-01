@@ -12,13 +12,12 @@ import {
   thousands, today, weekDates, weekMedals, weekStats,
 } from '../utils';
 
-function HabitWeek({ dates }) {
+function HabitWeek({ dates, counted }) { // counted: habit id -> days that count
   const th = useTheme();
   const { set, days, updateDay } = useStore();
   const t = today();
   if (!set.habits.length) return <T v="empty">No habits yet.</T>;
   const thisWeek = dates[0] === monday();
-  const countedDays = dates.filter((d) => d < t || (d === t && set.habits.some((h) => getDay(days, d).h[h.id]))).length;
   const header = (
     <Row style={{ justifyContent: 'space-between' }} gap={0} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {dates.map((d, i) => (
@@ -32,12 +31,13 @@ function HabitWeek({ dates }) {
   return [<View key="head">{header}</View>, ...set.habits.map((h) => {
     const col = areaColorOf(set, h.area, th);
     const n = dates.filter((d) => getDay(days, d).h[h.id]).length;
+    const m = counted[h.id];
     const run = thisWeek ? streak(days, h.id) : 0;
     return (
       <View key={h.id} style={{ gap: 4 }}>
         <Row>
           <T style={{ flex: 1 }} numberOfLines={1}>{h.name}</T>
-          <T v="small">{n} of {thisWeek ? countedDays : 7} days{run > 1 ? ` · ${run} days in a row` : ''}</T>
+          <T v="small">{m ? `${n} of ${m} ${m === 1 ? 'day' : 'days'}` : 'No days yet'}{run > 1 ? ` · ${run} days in a row` : ''}</T>
         </Row>
         <Row style={{ justifyContent: 'space-between' }} gap={0}>
           {dates.map((d, i) => {
@@ -252,7 +252,7 @@ export default function Week() {
                 ? 'No habits to tick yet'
                 : ws.total
                   ? `${ws.done} of ${ws.total} ticks${week === thisMon ? ' so far' : ''}`
-                  : week === thisMon ? 'Nothing ticked yet this week' : 'This week hasn’t started yet'}{ws.best >= 0 ? ` · best day ${DAY_SHORT[ws.best]}` : ''}
+                  : week === thisMon ? 'Nothing ticked yet this week' : 'Nothing ticked that week'}{ws.best >= 0 ? ` · best day ${DAY_SHORT[ws.best]}` : ''}
             </T>
           </View>
         </Row>
@@ -260,7 +260,7 @@ export default function Week() {
 
       <Card>
         <T v="h3">Habits</T>
-        <HabitWeek dates={dates} />
+        <HabitWeek dates={dates} counted={ws.of} />
         <LinkBtn title="Add or edit habits →" onPress={() => open('Edit')} />
       </Card>
 

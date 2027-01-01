@@ -47,13 +47,16 @@ function Row({ icon, title, sub, onPress, label }) {
   );
 }
 
-export default function QuickAdd({ onClose }) {
+// drafts: text started here but not saved yet, { thought, grateful }. Kept until it is saved or
+// the app closes, so leaving the sheet never loses it.
+export default function QuickAdd({ onClose, drafts, setDrafts }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
   const { set, days, updateDay } = useStore();
   const { open, setTab, setJournalDay } = useNav();
   const [mode, setMode] = useState(null); // null | 'thought' | 'grateful' | 'habits'
-  const [text, setText] = useState('');
+  const text = drafts[mode] || '';
+  const setText = (v) => setDrafts((d) => ({ ...d, [mode]: v }));
   const [done, setDone] = useState('');
   const [kb, setKb] = useState(0);
   const t = today();
@@ -84,7 +87,7 @@ export default function QuickAdd({ onClose }) {
   const header = (title) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <Text accessibilityRole="header" style={{ fontFamily: F.serif, fontSize: 26, color: th.ink }}>{title}</Text>
-      <Pressable onPress={mode ? () => { setMode(null); setText(''); } : onClose} accessibilityRole="button" hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
+      <Pressable onPress={mode ? () => setMode(null) : onClose} accessibilityRole="button" hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
         <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>{mode ? 'Back' : 'Close'}</Text>
       </Pressable>
     </View>
@@ -126,8 +129,8 @@ export default function QuickAdd({ onClose }) {
     body = (
       <>
         {header('Add')}
-        <Row icon="thought" title="A thought" sub="Goes to today’s journal" onPress={() => setMode('thought')} />
-        <Row icon="grateful" title="Something I’m grateful for" sub="Goes to today’s gratitude" onPress={() => setMode('grateful')} />
+        <Row icon="thought" title="A thought" sub={(drafts.thought || '').trim() ? 'Started, not saved yet' : 'Goes to today’s journal'} onPress={() => setMode('thought')} />
+        <Row icon="grateful" title="Something I’m grateful for" sub={(drafts.grateful || '').trim() ? 'Started, not saved yet' : 'Goes to today’s gratitude'} onPress={() => setMode('grateful')} />
         {set.habits.length ? <Row icon="habit" title="Tick a habit" sub={`${ticked} of ${set.habits.length} done today`} onPress={() => setMode('habits')} /> : null}
         {waterOn ? (
           <Row icon="water" title="A glass of water" sub={`${thousands(log.tr.water || 0)} of ${water.goal} today`} label={`Add a glass of water, ${log.tr.water || 0} of ${water.goal} today`}
@@ -144,9 +147,12 @@ export default function QuickAdd({ onClose }) {
     );
   }
 
+  // A tap outside closes the sheet, but never while something is being written.
+  const outside = () => (text.trim() ? Keyboard.dismiss() : onClose());
+
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: th.dark ? 'rgba(0,0,0,0.55)' : 'rgba(45,36,32,0.28)', justifyContent: 'flex-end' }}>
-      <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+      <Pressable style={{ flex: 1 }} onPress={outside} accessibilityLabel="Close" accessibilityRole="button" />
       <View accessibilityViewIsModal
         style={{ backgroundColor: th.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 18, paddingBottom: (kb || Math.max(insets.bottom, 14)) + 10, gap: 8 }}>
         {body}

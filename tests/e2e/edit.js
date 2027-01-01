@@ -94,6 +94,28 @@ run('edit', async () => {
   assert.equal(await p.getByPlaceholder('Add a calm moment…').count(), 0);
   console.log('✓ Customise Today row keeps Edit changes, Save returns to Edit, Close returns to Today showing calm + people');
 
+  // A new goal without a number: Save stays, says what's missing and goes to Target. Nothing is dropped.
+  await openEdit();
+  const goalsBefore = (await set()).goals.length; const needs = p.getByText('Add a target number for this goal, or clear it to carry on.');
+  await typeIn(p, p.getByPlaceholder('New goal…'), 'Swim');
+  await bottom(p, 'Save changes').click(); await needs.waitFor();
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('placeholder')), 'Target');
+  await p.getByText('Customise Today', { exact: true }).click(); assert.equal(await p.getByText('Extras', { exact: true }).count(), 0, 'links stay too');
+  await typeIn(p, p.getByPlaceholder('Target', { exact: true }), '20'); assert.equal(await needs.count(), 0);
+  await bottom(p, 'Save changes').click(); await p.getByText('Changes saved').waitFor();
+  const gs = (await set()).goals; assert.equal(gs.length, goalsBefore + 1); assert.deepEqual([gs[gs.length - 1].title, gs[gs.length - 1].target], ['Swim', 20]);
+  console.log('✓ a new goal without a number is never dropped: Save and links wait for it');
+
+  // Opening Premium from Edit keeps the changes made there.
+  await openEdit();
+  await typeIn(p, p.getByLabel('Habit name').first(), ' daily');
+  const renamed = await p.getByLabel('Habit name').first().inputValue();
+  await p.getByText('Unlock with Premium →').first().click(); await p.getByText('Not now', { exact: true }).click();
+  await p.getByText('Edit your plan', { exact: true }).waitFor();
+  assert.equal(await p.getByLabel('Habit name').first().inputValue(), renamed); assert.equal((await set()).habits[0].name, renamed);
+  await p.getByText('Close', { exact: true }).click();
+  console.log('✓ Unlock with Premium from Edit keeps the changes');
+
   // Close goes back to the page Edit was opened from.
   await p.getByRole('tab', { name: 'Goals' }).click(); await openEdit();
   await p.getByText('Close', { exact: true }).click();

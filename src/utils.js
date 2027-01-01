@@ -248,7 +248,8 @@ export function migrate(input) {
   const fixArea = (id) => (areaIds.includes(id) ? id : '');
 
   s.habits = arr(s.habits)
-    ? s.habits.filter(obj).map((h) => ({ id: str(h.id, nid('h')), name: str(h.name), area: fixArea(h.area) }))
+    // `from` (the day it was added) came later: habits saved before it have none and count from the start.
+    ? s.habits.filter(obj).map((h) => ({ id: str(h.id, nid('h')), name: str(h.name), area: fixArea(h.area), ...(isValidIso(h.from) ? { from: h.from } : {}) }))
     : d.habits;
 
   s.goals = arr(s.goals)
@@ -327,6 +328,17 @@ export function getDay(days, date) {
 
 // ---------- Stats ----------
 
+// The first day any habit was ticked, or '' before that. (Health can fill in earlier days, so
+// numbers don't count as starting.)
+export function firstTick(days) {
+  return Object.values(habitStarts(days)).sort()[0] || '';
+}
+
+// Does a habit count on this day? Not before it was added, unless that day was ticked anyway.
+function habitCounts(h, d, log) {
+  return !h.from || h.from <= d || !!log.h[h.id];
+}
+
 export function weekStats(set, days, mon) {
   const t = today();
   const dates = weekDates(mon);
@@ -335,15 +347,19 @@ export function weekStats(set, days, mon) {
     return set.habits.filter((h) => log.h[h.id]).length;
   });
   // Today only counts once something is ticked, so the evening doesn't look like a miss.
-  const counts = (d, i) => d < t || (d === t && per[i] > 0);
+  // Days before the first tick ever don't count, so joining on a Friday isn't four missed days.
+  const first = firstTick(days);
+  const counts = (d, i) => !!first && d >= first && (d < t || (d === t && per[i] > 0));
   const elapsed = dates.filter(counts).length;
-  const total = set.habits.length * elapsed;
+  const of = {}; // habit id -> days it could have been ticked
+  set.habits.forEach((h) => { of[h.id] = dates.filter((d, i) => counts(d, i) && habitCounts(h, d, getDay(days, d))).length; });
+  const total = Object.values(of).reduce((a, b) => a + b, 0);
   const done = per.reduce((a, b, i) => (counts(dates[i], i) ? a + b : a), 0);
   let best = -1;
   per.forEach((v, i) => {
     if (dates[i] <= t && v > 0 && (best === -1 || v > per[best])) best = i;
   });
-  return { done, total, per, best };
+  return { done, total, per, best, elapsed, of };
 }
 
 export function rate(ws) {
@@ -463,7 +479,7 @@ export function checkinInsights(set, days) {
   const prev = keys[keys.length - 2];
   const a = set.checkins[prev].mood;
   const b = set.checkins[last].mood;
-  if (b > a) lines.push(`Your mood went up from ${MOODS[a - 1]} to ${MOODS[b - 1]} since the week before.`);
+  if (b > a) lines.push(`Your mood went up from ${MOODS[a - 1]} to ${MOODS[b - 1]} since your check-in before.`);
   else if (b < a) lines.push(`Your mood dipped from ${MOODS[a - 1]} to ${MOODS[b - 1]}. Be gentle with yourself this week.`);
   else lines.push(`Your mood held steady at ${MOODS[b - 1]}.`);
 
@@ -637,7 +653,7 @@ export const byKey = (by) => `${by.kind}:${by.id || ''}`;
 export function dayValue(set, log, by, starts, d) {
   switch (by.kind) {
     case 'habits': {
-      const hs = set.habits.filter((h) => !starts[h.id] || starts[h.id] <= d);
+      const hs = set.habits.filter((h) => (starts[h.id] ? starts[h.id] <= d : habitCounts(h, d, log)));
       if (!hs.length) return null;
       return hs.filter((h) => log.h[h.id]).length / hs.length;
     }
@@ -755,7 +771,7 @@ export function yearWeekModel(set, days, year, by, t = today()) {
         let done = 0;
         let tot = 0;
         cnt.forEach((d, i) => {
-          const hs = set.habits.filter((h) => !starts[h.id] || starts[h.id] <= d);
+          const hs = set.habits.filter((h) => (starts[h.id] ? starts[h.id] <= d : habitCounts(h, d, logs[i])));
           tot += hs.length;
           done += hs.filter((h) => logs[i].h[h.id]).length;
         });

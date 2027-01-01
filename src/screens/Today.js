@@ -4,6 +4,7 @@ import { areaColor, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { BackupNudge } from './Backup';
 import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
+import { healthShare } from '../healthMath';
 import { AreaDot, Btn, Card, Chip, DateNav, Input, LinkBtn, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { activeTrackers, activityStreak, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, isDue, overdue, thousands, today, weekdayName, yearInfo } from '../utils';
 
@@ -297,6 +298,8 @@ export default function Today() {
     return w.length === 1 ? w[0] : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`;
   };
   const trackers = activeTrackers(set);
+  // Only said when a number on this day really came from Health.
+  const fromHealth = health && health.on ? healthShare(health.filled[day], log.tr, trackers.map((x) => x.id).filter((id) => HEALTH_TRACKERS.includes(id))) : '';
   const showAreas = set.today.areas && set.areasOn !== false;
 
   return (
@@ -320,9 +323,10 @@ export default function Today() {
           onPress={() => setDay(empties[0])}
           style={{ alignSelf: 'center', minHeight: 36, marginBottom: 6 }}
         />
-      ) : isToday && st > 0 ? (
-        <T v="small" style={{ textAlign: 'center', marginBottom: 6 }}>
-          {st} {st === 1 ? 'day' : 'days'} in a row
+      ) : isToday ? (
+        // The line keeps its space while there's no streak, so the first tick doesn't move the page.
+        <T v="small" style={{ textAlign: 'center', marginBottom: 6 }} aria-hidden={!st} accessibilityElementsHidden={!st} importantForAccessibility={st ? 'auto' : 'no-hide-descendants'}>
+          {st ? `${st} ${st === 1 ? 'day' : 'days'} in a row` : '\u00a0'}
         </T>
       ) : null}
 
@@ -354,9 +358,9 @@ export default function Today() {
         <Card>
           <Row style={{ justifyContent: 'space-between' }}>
             <T v="h3">Daily targets</T>
-            {health && health.on && trackers.some((x) => HEALTH_TRACKERS.includes(x.id)) ? (
-              <Pressable onPress={() => open('Account')} accessibilityRole="button" accessibilityLabel={`Filled in from ${HEALTH_NAME}. Settings`} hitSlop={6}>
-                <T v="small">From {HEALTH_NAME}</T>
+            {fromHealth ? (
+              <Pressable onPress={() => open('Account')} accessibilityRole="button" accessibilityLabel={`${fromHealth === 'some' ? 'Some filled' : 'Filled'} in from ${HEALTH_NAME}. Settings`} hitSlop={6}>
+                <T v="small">{fromHealth === 'some' ? 'Some from' : 'From'} {HEALTH_NAME}</T>
               </Pressable>
             ) : null}
           </Row>

@@ -16,7 +16,7 @@
       }
     },
     "ios": {
-      "bundleIdentifier": "com.yourname.plumo",
+      "bundleIdentifier": "com.quietyear.plumo",
       "supportsTablet": true,
       "requireFullScreen": true,
       "config": {
@@ -27,12 +27,13 @@
       }
     },
     "android": {
-      "package": "com.yourname.plumo",
+      "package": "com.quietyear.plumo",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#fbf8f5"
       },
       "softwareKeyboardLayoutMode": "resize",
+      "allowBackup": false,
       "permissions": [
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_HYDRATION",

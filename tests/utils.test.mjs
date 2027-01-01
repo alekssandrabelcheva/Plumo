@@ -109,3 +109,24 @@ assert(!/\d{4}$/.test(U.fmtDay(`${ty}-03-02`))); assert(U.fmtDay(`${ty - 1}-03-0
   const ws = U.weekStats(set, { ...days }, '2027-03-01');
   assert.equal(set.trackers.find((x) => x.id === 'steps').max, 150000); assert.equal(set.trackers.find((x) => x.id === 'reading').step, 5);
   ok('trackers get max and reading steps of 5 from migrate'); }
+{ const set = U.migrate({ year: 2027, habits: [{ id: 'h1', name: 'A' }, { id: 'h2', name: 'B' }] });
+  // A past week, joined on the Friday: Health filled in the days before, which doesn't count as starting.
+  const days = { '2026-03-03': { tr: { steps: 5000 } }, '2026-03-06': { h: { h1: true, h2: true } }, '2026-03-07': { h: { h1: true } } };
+  const ws = U.weekStats(set, days, '2026-03-02');
+  assert.deepEqual([ws.done, ws.total, ws.elapsed], [3, 6, 3]);
+  assert.equal(U.weekStats(set, days, '2026-02-23').total, 0); assert.equal(U.weekStats(set, days, '2026-03-09').elapsed, 7);
+  assert.equal(U.weekStats(set, {}, '2026-03-02').total, 0);
+  ok('days before the first tick ever do not count against a week'); }
+// A habit added later doesn't make earlier weeks or days look worse.
+{
+  const w = U.migrate({ ...U.defaults(), habits: [{ id: 'a', name: 'A', area: '' }, { id: 'b', name: 'B', area: '', from: '2026-03-11' }, { id: 'c', name: 'C', area: '', from: 'bad' }] });
+  assert.equal(w.habits[1].from, '2026-03-11'); assert(!('from' in w.habits[0]) && !('from' in w.habits[2]));
+  w.habits = w.habits.slice(0, 2);
+  const log = { '2026-03-02': { h: { a: true } }, '2026-03-04': { h: { b: true } }, '2026-03-12': { h: { a: true } } };
+  const before = U.weekStats(w, log, '2026-03-02');
+  assert.deepEqual([before.done, before.total, before.of], [2, 8, { a: 7, b: 1 }]); // the ticked day counts
+  assert.deepEqual(U.weekStats(w, log, '2026-03-09').of, { a: 7, b: 5 });
+  const y = U.yearModel(w, { '2026-03-02': { h: { a: true } } }, 2026, { kind: 'habits' });
+  assert.equal(y.cells['2026-03-02'].v, 1); assert.equal(y.cells['2026-03-11'].v, 0);
+}
+ok('a habit counts from the day it was added');

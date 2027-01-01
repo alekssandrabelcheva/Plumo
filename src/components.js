@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { areaColor, F, mix, useTheme } from './theme';
 import { useNav } from './store';
@@ -7,11 +7,27 @@ import { AREA_PRESETS, MAX_AREAS } from './utils';
 
 // ---------- Layout ----------
 
+// Lets a text box that grows while you type ask its page to scroll, so the new line stays
+// above the keyboard (iPhone; Android shrinks the page itself).
+const RevealCtx = React.createContext(null);
+
 export function Screen({ children, scrollRef }) {
   const th = useTheme();
+  const own = useRef(null);
+  const ref = scrollRef || own;
+  const offset = useRef(0);
+  const reveal = useRef((bottom) => {
+    const kb = Keyboard.metrics && Keyboard.metrics();
+    if (!kb || !ref.current) return;
+    const hidden = bottom + 12 - kb.screenY;
+    if (hidden > 0) ref.current.scrollTo({ y: offset.current + hidden, animated: true });
+  }).current;
   return (
+    <RevealCtx.Provider value={reveal}>
     <ScrollView
-      ref={scrollRef}
+      ref={ref}
+      onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={16}
       style={{ flex: 1, backgroundColor: th.bg }}
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 64 }}
       keyboardShouldPersistTaps="handled"
@@ -20,6 +36,7 @@ export function Screen({ children, scrollRef }) {
     >
       {children}
     </ScrollView>
+    </RevealCtx.Provider>
   );
 }
 
@@ -67,9 +84,27 @@ export function T({ v = 'body', c, mute, style, children, ...rest }) {
 
 export const Input = React.forwardRef(function Input({ style, multiline, big, ...rest }, ref) {
   const th = useTheme();
+  const reveal = useContext(RevealCtx);
+  const box = useRef(null);
+  const atEnd = useRef(true);
+  // While writing at the end of a longer text, keep its last line in view.
+  const follow = multiline && reveal && Platform.OS === 'ios' ? {
+    onSelectionChange: (e) => { atEnd.current = e.nativeEvent.selection.end >= (rest.value || '').length; },
+    onContentSizeChange: (e) => {
+      const textHeight = e.nativeEvent.contentSize.height;
+      requestAnimationFrame(() => {
+        if (!atEnd.current || !box.current || !box.current.isFocused()) return;
+        box.current.measureInWindow((x, y, w, h) => reveal(y + Math.min(h, textHeight + 20)));
+      });
+    },
+  } : null;
   return (
     <TextInput
-      ref={ref}
+      ref={(el) => {
+        box.current = el;
+        if (typeof ref === 'function') ref(el);
+        else if (ref) ref.current = el;
+      }}
       placeholderTextColor={th.mute}
       multiline={multiline}
       textAlignVertical={multiline ? 'top' : 'center'}
@@ -80,6 +115,7 @@ export const Input = React.forwardRef(function Input({ style, multiline, big, ..
         big && { fontFamily: F.serif, fontSize: 34, minHeight: 60 },
         style,
       ]}
+      {...follow}
       {...rest}
     />
   );
@@ -499,6 +535,7 @@ export function SwitchRow({ label, sub, value, onValueChange }) {
         thumbColor={th.thumb}
         activeThumbColor={th.thumb}
         ios_backgroundColor={th.track}
+        style={{ alignSelf: 'center' }} // iPhone switches sit at the top of the row otherwise
       />
     </Pressable>
   );
@@ -570,11 +607,12 @@ export function Fold({ title, children, initial = false }) {
 }
 
 // A quiet teaser for a Premium feature, with a way to unlock it.
-export function Locked({ text, reason }) {
+// onLeave runs first, so a page with unsaved changes can keep them. It returns false to stay.
+export function Locked({ text, reason, onLeave }) {
   const th = useTheme();
   const { openPaywall } = useNav();
   return (
-    <Pressable onPress={() => openPaywall(reason)} style={{ gap: 4, minHeight: 44, justifyContent: 'center' }} accessibilityRole="button">
+    <Pressable onPress={() => { if (onLeave && onLeave() === false) return; openPaywall(reason); }} style={{ gap: 4, minHeight: 44, justifyContent: 'center' }} accessibilityRole="button">
       <T v="small">{text}</T>
       <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>Unlock with Premium →</Text>
     </Pressable>

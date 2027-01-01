@@ -1,5 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SERVER_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
 
@@ -31,16 +31,27 @@ const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 export function friendlyAuthError(e) {
   const m = String((e && e.message) || e || '');
   if (/invalid login/i.test(m)) return 'That email and password don’t match.';
+  if (/token|otp|code/i.test(m) && /expired|invalid/i.test(m)) return 'That code isn’t right, or it has expired. Check it, or ask for a new one.';
+  if (/different from the old/i.test(m)) return 'That’s already your password. Go back and sign in with it.';
+  if (/rate limit|security purposes|too many/i.test(m)) return 'Too many tries just now. Wait a minute, then try again.';
   if (/already registered|already exists/i.test(m)) return 'There’s already an account with that email. Try signing in.';
   if (/password/i.test(m) && /6|short|weak/i.test(m)) return 'Use a password of at least 8 characters.';
-  if (/confirm/i.test(m)) return 'Check your inbox to confirm your email, then sign in.';
   if (/network|fetch/i.test(m)) return 'No connection. Check your internet and try again.';
   return m || 'Something went wrong. Please try again.';
 }
 
+// Signed up, but the code from the email hasn't been entered yet.
+export const needsConfirm = (e) => /not confirmed/i.test(String((e && e.message) || ''));
+
+// Offline, or the server didn't answer: says nothing about whether the sign-in is still good.
+const unreachable = (e) => !!e && (e.name === 'AuthRetryableFetchError' || /network|fetch|timed? ?out/i.test(String(e.message)));
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  // True from entering a reset code until the new password is saved: signed in to Supabase,
+  // but the app stays on the reset screen.
+  const resetting = useRef(false);
 
   useEffect(() => {
     let sub;
@@ -48,22 +59,31 @@ export function AuthProvider({ children }) {
       if (AUTH_MODE === 'live') {
         // Offline or a failed token refresh must not lock someone out of the planner on their
         // own phone: fall back to the last signed-in person, and only sign out when asked to.
+        // (getSession doesn't throw offline: it returns no session plus an error, and can retry for
+        // half a minute first, so after a moment the planner opens without waiting for it.)
         const sb = client();
+        let last = null;
         try {
-          const { data } = await sb.auth.getSession();
-          const u = toUser(data && data.session && data.session.user);
-          if (u) {
-            setUser(u);
-            AsyncStorage.setItem(LAST_USER_KEY, JSON.stringify(u)).catch(() => {});
-          } else setUser(null);
-        } catch (e) {
-          try {
-            const raw = await AsyncStorage.getItem(LAST_USER_KEY);
-            if (raw) setUser(JSON.parse(raw));
-          } catch (e2) {}
-        }
+          const raw = await AsyncStorage.getItem(LAST_USER_KEY);
+          last = raw ? JSON.parse(raw) : null;
+        } catch (e) {}
+        const check = sb.auth.getSession()
+          .catch((error) => ({ data: null, error }))
+          .then(({ data, error }) => {
+            const u = toUser(data && data.session && data.session.user);
+            if (u) {
+              setUser(u);
+              AsyncStorage.setItem(LAST_USER_KEY, JSON.stringify(u)).catch(() => {});
+            } else if (last && unreachable(error)) setUser(last);
+            else setUser(null);
+          });
+        let timer;
+        const slow = last ? new Promise((r) => { timer = setTimeout(() => r('slow'), 2500); }) : null;
+        if ((await (slow ? Promise.race([check, slow]) : check)) === 'slow') setUser(last);
+        clearTimeout(timer);
         try {
           sub = sb.auth.onAuthStateChange((event, session) => {
+            if (resetting.current) return;
             const u = toUser(session && session.user);
             if (u) {
               setUser(u);
@@ -94,6 +114,8 @@ export function AuthProvider({ children }) {
     if (AUTH_MODE === 'live') {
       const { data, error } = await client().auth.signUp({ email, password, options: { data: { name: name.trim() } } });
       if (error) throw error;
+      // An email that already has an account gets this answer, and no email is sent.
+      if (!data.session && data.user && data.user.identities && !data.user.identities.length) throw new Error('already registered');
       if (!data.session) return { needsConfirm: true };
       return {};
     }
@@ -140,6 +162,46 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  // The emails hold a code to type in, not a link, so they work whichever device opens them.
+  // (The Supabase email templates must include {{ .Token }}: see supabase/email-templates.)
+  const confirmEmail = useCallback(async ({ email, code }) => {
+    const { error } = await client().auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.replace(/\D/g, ''), type: 'signup' });
+    if (error) throw error;
+  }, []);
+
+  const resendCode = useCallback(async (email) => {
+    const { error } = await client().auth.resend({ type: 'signup', email: email.trim().toLowerCase() });
+    if (error) throw error;
+  }, []);
+
+  // The code works once. If only saving the password fails, trying again skips the code.
+  const finishReset = useCallback(async ({ email, code, password }) => {
+    if (password.length < 8) throw new Error('Use a password of at least 8 characters.');
+    const sb = client();
+    if (!resetting.current) {
+      resetting.current = true;
+      const { error } = await sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.replace(/\D/g, ''), type: 'recovery' })
+        .catch((e) => ({ error: e }));
+      if (error) {
+        resetting.current = false;
+        throw error;
+      }
+    }
+    const { data, error } = await sb.auth.updateUser({ password });
+    if (error) throw error;
+    resetting.current = false;
+    const u = toUser(data.user);
+    AsyncStorage.setItem(LAST_USER_KEY, JSON.stringify(u)).catch(() => {});
+    setUser(u);
+  }, []);
+
+  // Left the reset screen after the code, before choosing a password: stay signed out.
+  const cancelReset = useCallback(async () => {
+    if (!resetting.current) return;
+    try { await client().auth.signOut({ scope: 'local' }); } catch (e) {}
+    resetting.current = false;
+  }, []);
+
   const signOut = useCallback(async () => {
     if (AUTH_MODE === 'live') {
       // Signs out on this phone even when offline (the server session then just expires).
@@ -177,10 +239,11 @@ export function AuthProvider({ children }) {
   // beforeSignOut runs once the account is gone but before the app leaves it (to wipe local data).
   const deleteAccount = useCallback(async (beforeSignOut) => {
     if (AUTH_MODE === 'live') {
-      if (!SERVER_URL) throw new Error('Account deletion needs EXPO_PUBLIC_SERVER_URL.');
-      const t = await token();
-      const res = await fetch(`${SERVER_URL}/account/delete`, { method: 'POST', headers: { Authorization: `Bearer ${t}` } });
-      if (!res.ok) throw new Error('Couldn’t delete the account right now. Please try again.');
+      const sorry = 'Couldn’t delete the account right now. Check your connection and try again.';
+      const t = SERVER_URL ? await token() : null; // (production builds always have SERVER_URL)
+      if (!t) throw new Error(sorry);
+      const res = await fetch(`${SERVER_URL}/account/delete`, { method: 'POST', headers: { Authorization: `Bearer ${t}` } }).catch(() => null);
+      if (!res || !res.ok) throw new Error(sorry);
       if (beforeSignOut) await beforeSignOut();
       try { await client().auth.signOut({ scope: 'local' }); } catch (e) {}
       AsyncStorage.removeItem(LAST_USER_KEY).catch(() => {});
@@ -193,8 +256,8 @@ export function AuthProvider({ children }) {
   }, [token]);
 
   const value = useMemo(
-    () => ({ user, ready, mode: AUTH_MODE, signUp, signIn, signOut, resetPassword, updateName, deleteAccount, token, checkPassword }),
-    [user, ready, signUp, signIn, signOut, resetPassword, updateName, deleteAccount, token, checkPassword]
+    () => ({ user, ready, mode: AUTH_MODE, signUp, signIn, signOut, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, updateName, deleteAccount, token, checkPassword }),
+    [user, ready, signUp, signIn, signOut, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, updateName, deleteAccount, token, checkPassword]
   );
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

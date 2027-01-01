@@ -25,6 +25,10 @@ create policy "Own backup: insert" on public.backups for insert with check (auth
 create policy "Own backup: update" on public.backups for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "Own backup: delete" on public.backups for delete using (auth.uid() = user_id);
 
+-- Signed-in people may use the table (the policies above limit each to their own row); nobody else.
+revoke all on public.backups from anon;
+grant select, insert, update, delete on public.backups to authenticated;
+
 create or replace function public.backups_touch() returns trigger language plpgsql as $$
 begin
   new.updated_at := now();

@@ -29,6 +29,12 @@ run('connected', async () => {
   await p.getByRole('button', { name: 'A thought', exact: true }).click();
   assert.equal(await p.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'Save off while empty');
   await p.keyboard.type('Walked home the long way.');
+  await p.mouse.click(195, 60); // outside the sheet: stays open, nothing lost
+  assert.equal(await p.getByLabel('A thought', { exact: true }).inputValue(), 'Walked home the long way.');
+  await p.getByRole('button', { name: 'Back', exact: true }).click(); await p.getByText('Started, not saved yet').waitFor();
+  await p.mouse.click(195, 60); await p.getByText('A glass of water').waitFor({ state: 'detached' });
+  await plus.click(); await p.getByRole('button', { name: 'A thought', exact: true }).click();
+  assert.equal(await p.getByLabel('A thought', { exact: true }).inputValue(), 'Walked home the long way.', 'kept after closing the sheet');
   await p.getByRole('button', { name: 'Save', exact: true }).click();
   await p.getByText('Saved to today’s journal.').waitFor();
   await p.getByRole('button', { name: 'Something I’m grateful for', exact: true }).click();
@@ -78,7 +84,7 @@ run('connected', async () => {
   assert.equal(await p.getByRole('switch', { name: 'Coaches can see these numbers' }).isChecked(), false, 'coaches off by default');
   await shot(p, 'health-connected');
   await p.getByRole('button', { name: 'Close', exact: true }).click();
-  await p.getByRole('button', { name: 'Filled in from Apple Health. Settings' }).waitFor();
+  await p.getByRole('button', { name: 'Some filled in from Apple Health. Settings' }).waitFor();
   assert(await p.getByLabel('Sleep, in hours').isVisible(), 'Sleep shows on Today');
   console.log('✓ Apple Health: 30 days filled, typed higher number kept, only targets that are on, Sleep on → filled, coaches off by default');
 

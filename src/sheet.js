@@ -65,7 +65,7 @@ export function useDraft() {
 
 // The frame around a draft page: a top bar with Cancel, the page, and one button at the bottom
 // that reads "Done" until something changes, then "Save changes".
-export function SheetPage({ title, d, saveLabel, children, pending }) {
+export function SheetPage({ title, d, saveLabel, children, pending, ready }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
   const { back } = useNav();
@@ -76,7 +76,9 @@ export function SheetPage({ title, d, saveLabel, children, pending }) {
     if (dirty) setAsking(true);
     else back();
   }, [dirty, back]);
+  // ready: returns false when something typed isn't complete yet, to stay on the page.
   const finish = () => {
+    if (ready && !ready()) return;
     if (dirty) d.save(saveLabel, pending || undefined);
     back();
   };

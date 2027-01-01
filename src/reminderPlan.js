@@ -28,6 +28,19 @@ export function timeLabel(h, m) {
   }
 }
 
+// Runs `apply` one call at a time. When calls pile up, only the newest waiting one runs, so an
+// older plan can never land on top of a newer one.
+export function latestOnly(apply) {
+  let queue = Promise.resolve();
+  let newest = 0;
+  return (value) => {
+    newest += 1;
+    const mine = newest;
+    queue = queue.catch(() => {}).then(() => (mine === newest ? apply(value) : undefined));
+    return queue;
+  };
+}
+
 // Move a time by whole minutes, wrapping round midnight.
 export function shiftTime(h, m, by) {
   const t = (((h * 60 + m + by) % 1440) + 1440) % 1440;

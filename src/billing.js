@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ENTITLEMENT, LINKS, PLANS, REVENUECAT_ANDROID_KEY, REVENUECAT_IOS_KEY } from './config';
 import { useAuth } from './auth';
+import { describePlans } from './storePlans';
 
 // Two modes:
 // - 'live': App Store / Google Play purchases through RevenueCat. Needs the platform key
@@ -32,7 +33,30 @@ export function BillingProvider({ children }) {
   const { user } = useAuth();
   const [plan, setPlan] = useState(null); // null | 'monthly' | 'yearly'
   const [packages, setPackages] = useState({}); // live store packages by plan id
+  const [usedTrial, setUsedTrial] = useState([]); // products with no free trial left for this person
   const [ready, setReady] = useState(false);
+
+  // The plans and their prices. Separate from who has Premium, so a store that can't be reached
+  // never takes Premium away.
+  const loadPlans = useCallback(async () => {
+    if (BILLING_MODE !== 'live') return true;
+    try {
+      const P = rc();
+      const off = await P.getOfferings();
+      const cur = off && off.current;
+      const next = { monthly: cur && cur.monthly, yearly: cur && cur.annual };
+      if (Platform.OS === 'ios') {
+        // The App Store gives one free trial per person: don't promise another.
+        const ids = Object.values(next).filter((p) => p && p.product.introPrice).map((p) => p.product.identifier);
+        const el = ids.length ? await P.checkTrialOrIntroductoryPriceEligibility(ids).catch(() => ({})) : {};
+        setUsedTrial(ids.filter((id) => el[id] && el[id].status === 1)); // 1: not eligible
+      }
+      setPackages(next);
+      return !!(next.monthly || next.yearly);
+    } catch (e) {
+      return false;
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -55,15 +79,12 @@ export function BillingProvider({ children }) {
           listener = (info) => alive && setPlan(activePlan(info));
           P.addCustomerInfoUpdateListener(listener);
           const info = await P.getCustomerInfo();
-          const off = await P.getOfferings();
-          const cur = off && off.current;
-          if (alive) {
-            setPlan(activePlan(info));
-            setPackages({ monthly: cur && cur.monthly, yearly: cur && cur.annual });
-          }
+          // (Offline, RevenueCat answers from what it last saved on this phone.)
+          if (alive) setPlan(activePlan(info));
         } catch (e) {
-          // Offline or not set up yet: treat as free and keep the fallback prices.
+          // Nothing known about this person yet: free until the store answers.
         }
+        loadPlans();
       } else {
         try {
           const raw = await AsyncStorage.getItem(previewKey(user.id));
@@ -79,20 +100,7 @@ export function BillingProvider({ children }) {
   }, [user && user.id]);
 
   // Plan details to show, using live store prices when we have them.
-  const plans = useMemo(() => {
-    const out = {};
-    for (const id of ['monthly', 'yearly']) {
-      const pkg = packages[id];
-      const p = pkg && pkg.product;
-      out[id] = {
-        ...PLANS[id],
-        price: p ? p.priceString : PLANS[id].price,
-        trial: id === 'yearly' ? (p ? (p.introPrice && p.introPrice.price === 0 ? '7-day free trial' : null) : PLANS.yearly.trial) : null,
-        available: BILLING_MODE === 'preview' || !!pkg,
-      };
-    }
-    return out;
-  }, [packages]);
+  const plans = useMemo(() => describePlans(PLANS, packages, { preview: BILLING_MODE === 'preview', usedTrial }), [packages, usedTrial]);
 
   // Returns true when the purchase went through; false if the person cancelled.
   const purchase = useCallback(
@@ -106,7 +114,9 @@ export function BillingProvider({ children }) {
           return !!activePlan(customerInfo);
         } catch (e) {
           if (e && e.userCancelled) return false;
-          throw new Error('The purchase didn’t go through. You haven’t been charged.');
+          // Waiting for approval (say, a parent or the bank): Premium unlocks by itself once it's paid.
+          if (e && /pending/i.test(`${e.readableErrorCode || ''} ${(e.userInfo && e.userInfo.readableErrorCode) || ''} ${e.message || ''}`)) throw new Error('Your purchase is waiting for approval. Premium unlocks as soon as it’s approved.');
+          throw new Error('The purchase didn’t go through. Please try again.');
         }
       }
       await AsyncStorage.setItem(previewKey(user.id), JSON.stringify({ plan: id, since: Date.now() }));
@@ -138,8 +148,8 @@ export function BillingProvider({ children }) {
   const manageUrl = Platform.OS === 'android' ? LINKS.manageAndroid : LINKS.manageIOS;
 
   const value = useMemo(
-    () => ({ premium: !!plan, plan, plans, ready, mode: BILLING_MODE, purchase, restore, endPreview, manageUrl }),
-    [plan, plans, ready, purchase, restore, endPreview, manageUrl]
+    () => ({ premium: !!plan, plan, plans, ready, mode: BILLING_MODE, loadPlans, purchase, restore, endPreview, manageUrl }),
+    [plan, plans, ready, loadPlans, purchase, restore, endPreview, manageUrl]
   );
   return <BillingCtx.Provider value={value}>{children}</BillingCtx.Provider>;
 }

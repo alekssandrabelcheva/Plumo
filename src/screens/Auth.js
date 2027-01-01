@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, useTheme } from '../theme';
-import { friendlyAuthError, useAuth } from '../auth';
+import { friendlyAuthError, needsConfirm, useAuth } from '../auth';
 import { rememberPassword } from '../sync';
 import { LINKS } from '../config';
 import { Btn, Input, LinkBtn, T } from '../components';
@@ -11,14 +11,17 @@ import { Btn, Input, LinkBtn, T } from '../components';
 export default function Auth() {
   const th = useTheme();
   const insets = useSafeAreaInsets();
-  const { signUp, signIn, resetPassword, mode } = useAuth();
-  const [view, setView] = useState('signup'); // signup | signin | reset
+  const { signUp, signIn, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, mode } = useAuth();
+  const [view, setView] = useState('signup'); // signup | signin | reset | confirm (code after sign-up) | newpass (code and new password)
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
   // Someone who already has a planner on this phone most likely wants to sign in.
   useEffect(() => {
     AsyncStorage.getAllKeys()
@@ -27,9 +30,32 @@ export default function Auth() {
   }, []);
 
   const go = (v) => {
+    if (view === 'newpass') cancelReset();
+    if (view === 'newpass' || v === 'newpass') setPassword('');
     setView(v);
+    setCode('');
     setErr('');
     setInfo('');
+  };
+
+  const again = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr('');
+    setInfo('');
+    try {
+      if (view === 'confirm') await resendCode(email);
+      else {
+        await cancelReset();
+        await resetPassword(email);
+      }
+      setCode('');
+      setInfo('A new code is on its way.');
+    } catch (e) {
+      setErr(friendlyAuthError(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const submit = async () => {
@@ -42,16 +68,26 @@ export default function Auth() {
       if (view !== 'reset') rememberPassword(password);
       if (view === 'signup') {
         const r = await signUp({ name, email, password });
-        if (r && r.needsConfirm) {
-          setInfo('We sent you an email. Tap the link in it, then sign in.');
-          setView('signin');
-        }
+        if (r && r.needsConfirm) go('confirm');
       } else if (view === 'signin') await signIn({ email, password });
+      else if (view === 'confirm') await confirmEmail({ email, code });
+      else if (view === 'newpass') await finishReset({ email, code, password });
       else {
         await resetPassword(email);
-        setInfo(mode === 'live' ? 'If there’s an account for that email, a reset link is on its way.' : 'Preview mode: no email is sent.');
+        if (mode === 'live') go('newpass');
+        else setInfo('Preview mode: no email is sent.');
       }
     } catch (e) {
+      if (view === 'signin' && needsConfirm(e)) {
+        // Signed up earlier without entering the code: send a fresh one and ask for it.
+        go('confirm');
+        resendCode(email).catch(() => {});
+        return;
+      }
+      if (view === 'confirm') { // the password still belongs to this sign-up
+        setErr(friendlyAuthError(e));
+        return;
+      }
       rememberPassword(null);
       setErr(friendlyAuthError(e));
     } finally {
@@ -59,8 +95,8 @@ export default function Auth() {
     }
   };
 
-  const title = { signup: 'Create your account', signin: 'Welcome back', reset: 'Reset your password' }[view];
-  const cta = { signup: 'Create account', signin: 'Sign in', reset: 'Send reset link' }[view];
+  const title = { signup: 'Create your account', signin: 'Welcome back', reset: 'Reset your password', confirm: 'Check your email', newpass: 'Choose a new password' }[view];
+  const cta = { signup: 'Create account', signin: 'Sign in', reset: 'Send a code', confirm: 'Confirm', newpass: 'Save and sign in' }[view];
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: th.bg }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -75,9 +111,30 @@ export default function Auth() {
 
         <T v="h3">{title}</T>
         {view === 'signup' ? (
-          <Input placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" autoComplete="name" returnKeyType="next" />
+          <Input placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" autoComplete="name" returnKeyType="next"
+            blurOnSubmit={false} onSubmitEditing={() => emailRef.current && emailRef.current.focus()} />
         ) : null}
+        {view === 'confirm' || view === 'newpass' ? (
+          <>
+            <T mute>
+              {view === 'confirm' ? `We sent a code to ${email.trim()}. Enter it here to finish.` : `If there’s an account for ${email.trim()}, a code is on its way. Enter it with your new password.`}
+            </T>
+            <Input
+              placeholder="Code from the email"
+              value={code}
+              onChangeText={setCode}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              autoComplete="one-time-code"
+              maxLength={12}
+              returnKeyType={view === 'confirm' ? 'go' : 'next'}
+              blurOnSubmit={false}
+              onSubmitEditing={view === 'confirm' ? submit : () => passwordRef.current && passwordRef.current.focus()}
+            />
+          </>
+        ) : (
         <Input
+          ref={emailRef}
           placeholder="Email"
           value={email}
           onChangeText={setEmail}
@@ -87,17 +144,20 @@ export default function Auth() {
           textContentType="emailAddress"
           autoComplete="email"
           returnKeyType={view === 'reset' ? 'send' : 'next'}
-          onSubmitEditing={view === 'reset' ? submit : undefined}
+          blurOnSubmit={view === 'reset'}
+          onSubmitEditing={view === 'reset' ? submit : () => passwordRef.current && passwordRef.current.focus()}
         />
-        {view !== 'reset' ? (
+        )}
+        {view !== 'reset' && view !== 'confirm' ? (
           <Input
-            placeholder={view === 'signup' ? 'Password (8+ characters)' : 'Password'}
+            ref={passwordRef}
+            placeholder={view === 'signup' ? 'Password (8+ characters)' : view === 'newpass' ? 'New password (8+ characters)' : 'Password'}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
             autoCapitalize="none"
-            textContentType={view === 'signup' ? 'newPassword' : 'password'}
-            autoComplete={view === 'signup' ? 'new-password' : 'current-password'}
+            textContentType={view === 'signin' ? 'password' : 'newPassword'}
+            autoComplete={view === 'signin' ? 'current-password' : 'new-password'}
             returnKeyType="go"
             onSubmitEditing={submit}
           />
@@ -107,7 +167,7 @@ export default function Auth() {
         {info ? <T v="label" c={th.deep}>{info}</T> : null}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
-          <Btn title={cta} kind="fill" onPress={submit} disabled={busy} />
+          <Btn title={cta} kind="fill" onPress={submit} disabled={busy || ((view === 'confirm' || view === 'newpass') && code.replace(/\D/g, '').length < 6)} />
           {busy ? <ActivityIndicator color={th.rose} /> : null}
         </View>
 
@@ -118,13 +178,18 @@ export default function Auth() {
               By creating an account you agree to the{' '}
               <Text style={{ color: th.deep }} onPress={() => Linking.openURL(LINKS.terms)}>Terms</Text> and{' '}
               <Text style={{ color: th.deep }} onPress={() => Linking.openURL(LINKS.privacy)}>Privacy Policy</Text>. Your planner is
-              backed up locked with your password, so only you can read it.
+              locked before it’s backed up, and can’t be read without your password or recovery code.
             </Text>
           </>
         ) : view === 'signin' ? (
           <View style={{ flexDirection: 'row', gap: 20, flexWrap: 'wrap' }}>
             <LinkBtn title="Create an account" onPress={() => go('signup')} />
             <LinkBtn title="Forgot password?" onPress={() => go('reset')} color={th.mute} />
+          </View>
+        ) : view === 'confirm' || view === 'newpass' ? (
+          <View style={{ flexDirection: 'row', gap: 20, flexWrap: 'wrap' }}>
+            <LinkBtn title="Send a new code" onPress={again} />
+            <LinkBtn title="Back to sign in" onPress={() => go('signin')} color={th.mute} />
           </View>
         ) : (
           <LinkBtn title="Back to sign in" onPress={() => go('signin')} />

@@ -25,7 +25,7 @@ const inExpoGo = Constants.executionEnvironment === 'storeClient' || Constants.a
 // ---------- Day boundaries (local time; never toISOString for day keys) ----------
 
 const startOf = (iso) => { const d = parse(iso); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
-import { dayList, healthChanges, localKey, minutesByDay, sleepByDay, toTrackerValues, utcStamp } from './healthMath';
+import { dayList, healthChanges, healthFilled, localKey, minutesByDay, sleepByDay, toTrackerValues, utcStamp } from './healthMath';
 export { healthChanges, toTrackerValues, sleepByDay, minutesByDay };
 
 // ---------- Sources ----------
@@ -187,31 +187,36 @@ const Ctx = createContext(null);
 
 export function HealthProvider({ children }) {
   const { uid, set, days, updateDay } = useStore();
-  const [st, setSt] = useState(null); // { on, coach, last }
+  const [st, setSt] = useState(null); // { on, coach, last, filled }
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const source = useMemo(() => pickSource(), []);
   const latest = useRef({ set, days });
   latest.current = { set, days };
   const lastRun = useRef(0);
+  // Always the newest settings: an import takes a while, and must not write back old ones.
+  const now = useRef(null);
 
   useEffect(() => {
     let live = true;
     AsyncStorage.getItem(healthKey(uid))
       .then((raw) => {
         const v = raw ? JSON.parse(raw) : {};
-        if (live) setSt({ on: !!v.on, coach: !!v.coach, last: typeof v.last === 'number' ? v.last : 0 });
+        // `filled` was added later: without it nothing is labelled until the next import.
+        if (live) setSt(now.current = { on: !!v.on, coach: !!v.coach, last: typeof v.last === 'number' ? v.last : 0, filled: v.filled && typeof v.filled === 'object' ? v.filled : {} });
       })
-      .catch(() => live && setSt({ on: false, coach: false, last: 0 }));
+      .catch(() => live && setSt(now.current = { on: false, coach: false, last: 0, filled: {} }));
     return () => { live = false; };
   }, [uid]);
 
   const save = useCallback((next) => {
+    now.current = next;
     setSt(next);
     AsyncStorage.setItem(healthKey(uid), JSON.stringify(next)).catch(() => {});
   }, [uid]);
 
-  const importNow = useCallback(async (cur, force) => {
+  const importNow = useCallback(async (force) => {
+    const cur = now.current;
     if (!source || !cur || !cur.on) return 0;
     if (!force && Date.now() - lastRun.current < MIN_GAP) return 0;
     lastRun.current = Date.now();
@@ -219,19 +224,20 @@ export function HealthProvider({ children }) {
     const from = addDays(t, cur.last ? -(AGAIN_DAYS - 1) : -(FIRST_DAYS - 1));
     let byDay;
     try { byDay = await source.read(from, t); } catch (e) { return 0; }
+    if (!now.current.on) return 0; // disconnected while reading
     const { set: s, days: ds } = latest.current;
     const changes = healthChanges(byDay, s, ds);
     Object.entries(changes).forEach(([d, vals]) => updateDay(d, (x) => { Object.assign(x.tr, vals); }));
-    save({ ...cur, last: Date.now() });
+    save({ ...now.current, last: Date.now(), filled: { ...now.current.filled, ...healthFilled(byDay, s, ds) } });
     return Object.keys(changes).length;
   }, [source, updateDay, save]);
 
   // Import when the app opens, comes back to the front, and every 10 minutes while open.
   useEffect(() => {
     if (!st || !st.on) return undefined;
-    importNow(st);
-    const sub = AppState.addEventListener('change', (a) => a === 'active' && importNow(st));
-    const iv = setInterval(() => AppState.currentState === 'active' && importNow(st), 10 * 60 * 1000);
+    importNow();
+    const sub = AppState.addEventListener('change', (a) => a === 'active' && importNow());
+    const iv = setInterval(() => AppState.currentState === 'active' && importNow(), 10 * 60 * 1000);
     return () => { sub.remove(); clearInterval(iv); };
   }, [st && st.on]);
 
@@ -243,9 +249,8 @@ export function HealthProvider({ children }) {
       const r = await source.connect();
       if (r === 'missing') { setNote('Install or update Health Connect from Google Play, then try again.'); return false; }
       if (!r) { setNote(`Plumo wasn’t given access. You can allow it in ${HEALTH_NAME}.`); return false; }
-      const next = { on: true, coach: st ? st.coach : false, last: 0 };
-      save(next);
-      const n = await importNow(next, true);
+      save({ on: true, coach: now.current ? now.current.coach : false, last: 0, filled: {} });
+      const n = await importNow(true);
       setNote(n ? `Filled in ${n} ${n === 1 ? 'day' : 'days'} from ${HEALTH_NAME}.` : `Connected. Nothing new to fill in yet.`);
       return true;
     } catch (e) {
@@ -254,22 +259,23 @@ export function HealthProvider({ children }) {
     } finally {
       setBusy(false);
     }
-  }, [source, st, save, importNow]);
+  }, [source, save, importNow]);
 
-  const disconnect = useCallback(() => { save({ on: false, coach: false, last: 0 }); setNote(''); }, [save]);
-  const setCoach = useCallback((v) => save({ ...st, coach: !!v }), [st, save]);
+  const disconnect = useCallback(() => { save({ on: false, coach: false, last: 0, filled: {} }); setNote(''); }, [save]);
+  const setCoach = useCallback((v) => save({ ...now.current, coach: !!v }), [save]);
   const refresh = useCallback(async () => {
     setBusy(true);
-    const n = await importNow(st, true);
+    const n = await importNow(true);
     setBusy(false);
     setNote(n ? `New numbers for ${n} ${n === 1 ? 'day' : 'days'}.` : 'Up to date.');
-  }, [st, importNow]);
+  }, [importNow]);
 
   const value = useMemo(() => ({
     ready: !!st,
     on: !!(st && st.on),
     coach: !!(st && st.coach),
     last: st ? st.last : 0,
+    filled: st ? st.filled : {},
     available: !!source,
     preview: !!(source && source.preview),
     expoGo: inExpoGo,

@@ -1,9 +1,9 @@
 // Run: tests/unit.sh (copies the pure modules next to this file first)
 import assert from 'node:assert/strict';
-import { dayList, healthChanges, minutesByDay, sleepByDay, toTrackerValues, utcStamp } from './tmp/healthMath.mjs';
-import { cleanReminders, dayDone, planReminders, reminderText, shiftTime } from './tmp/reminderPlan.mjs';
+import { dayList, healthChanges, healthFilled, healthShare, minutesByDay, sleepByDay, toTrackerValues, utcStamp } from './tmp/healthMath.mjs';
+import { cleanReminders, dayDone, latestOnly, planReminders, reminderText, shiftTime } from './tmp/reminderPlan.mjs';
 import { migrate, today, addDays } from './tmp/utils.mjs';
-import { buildContext } from './tmp/coach.mjs';
+import { askCoach, buildContext } from './tmp/coach.mjs';
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('✓', name); };
@@ -37,6 +37,38 @@ ok('Health only raises numbers; a higher typed number stays', () => {
   const c = healthChanges({ '2027-03-17': { steps: 9000, water: 1 }, '2027-03-16': { steps: 5000 } }, set, days);
   assert.deepEqual(c, { '2027-03-17': { water: 4 }, '2027-03-16': { steps: 5000 } });
 });
+ok('the Health label is only for numbers that came from Health', () => {
+  const set = migrate({ onboarded: true });
+  const d = '2027-03-17';
+  const days = { [d]: { tr: { steps: 12000, water: 2 } } };
+  const filled = healthFilled({ [d]: { steps: 9000, water: 1 } }, set, days);
+  assert.deepEqual(filled, { [d]: { water: 4 } }, 'a higher typed number is not from Health');
+  const ids = ['steps', 'water'];
+  assert.equal(healthShare(filled[d], { steps: 12000, water: 4 }, ids), 'some');
+  assert.equal(healthShare(filled[d], { water: 4 }, ids), 'all');
+  assert.equal(healthShare(filled[d], { water: 5 }, ids), '', 'changed by hand since');
+  assert.equal(healthShare(undefined, { steps: 7342 }, ids), ''); assert.equal(healthShare(filled[d], {}, ids), '');
+});
+{
+  // Coach errors: the friendly words for each code, and never raw error text.
+  const real = globalThis.fetch;
+  const fails = async (f, re) => { globalThis.fetch = f; await assert.rejects(askCoach('goals', [], '', null), (e) => e.friendly && re.test(e.message)); };
+  await fails(async () => ({ ok: false, json: async () => ({ error: 'rate_limited', message: 'raw' }) }), /lot of questions/);
+  await fails(async () => ({ ok: false, json: async () => ({ error: 'new_code', message: 'raw' }) }), /short break/);
+  await fails(async () => { throw new Error('ECONNREFUSED 10.0.0.1'); }, /^Can’t reach the coach\. Check your connection/);
+  globalThis.fetch = real;
+  ok('coach errors are friendly, never raw', () => {});
+}
+{
+  // Quick changes: never two at once, the last one wins, and a failure doesn't block the next.
+  const ran = []; let busy = 0;
+  const go = latestOnly(async (v) => { assert.equal(busy, 0); busy = 1; await new Promise((r) => setTimeout(r, 5)); busy = 0; ran.push(v); if (v === 'bad') throw new Error('x'); });
+  const first = go('a'); await new Promise((r) => setTimeout(r, 1));
+  go('b'); go('c'); await go('d'); await first;
+  assert.deepEqual(ran, ['a', 'd']);
+  await assert.rejects(go('bad')); await go('e'); assert.deepEqual(ran, ['a', 'd', 'bad', 'e']);
+  ok('reminder changes: one at a time, the newest wins', () => {});
+}
 ok('migration: new trackers arrive off for saved data, existing on/off kept', () => {
   const old = migrate({ onboarded: true, trackers: [{ id: 'water', goal: 8, on: true }, { id: 'reading', on: false }, { id: 'steps', goal: 9000 }] });
   const by = Object.fromEntries(old.trackers.map((t) => [t.id, t]));

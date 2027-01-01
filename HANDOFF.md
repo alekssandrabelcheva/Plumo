@@ -30,7 +30,7 @@ Code: https://github.com/alekssandrabelcheva/Plumo (branch main)
 - No `toISOString()` for dates. Minimal dependencies. Ask before optional extras (date picker, custom trackers, saving coach chats, export/import, haptics, widgets).
 
 ## Before launch
-Supabase project; store subscriptions; RevenueCat; real Terms and Privacy links (placeholders now); host the coach server; change bundle id `com.yourname.plumo`; EAS build and test on real phones (Health and reminders not yet tried on a real phone); privacy policy must mention health data; Google Play Health Connect declaration. Not built: Sign in with Apple/Google, widgets, custom trackers.
+Supabase project; store subscriptions; RevenueCat; real Terms and Privacy links (placeholders now); host the coach server; EAS build and test on real phones (reminders and Apple Health work on a real iPhone; nothing tried on a real Android phone yet); privacy policy must mention health data; Google Play Health Connect declaration. Not built: Sign in with Apple/Google, widgets, custom trackers.
 
 ## Review and redesign (31 December 2026)
 
@@ -91,6 +91,59 @@ A second team pass: user tests of the old build (4 personas), a design, a build,
 - **Health** (Account → Apple Health / Health Connect): read-only; steps, water (litres → glasses), exercise minutes, sleep (asleep stages, overlaps merged, night counted on the wake-up day) and mindful minutes. First import goes back 30 days, later ones 3 days, on open, on return to the app and every 10 minutes. A Health number fills in only when higher than what's there. Only targets that are on are filled. Per phone (`plumo.health.<uid>`). In the web preview it uses labelled made-up numbers.
 - **New daily targets**: Exercise (minutes), Sleep (hours, one decimal) and Mindful minutes. Off by default; `migrate()` adds them switched off to saved data (`start: false`). No other data changed shape.
 - **Coach consent**: while Health is connected, steps, water, exercise, sleep and mindful minutes are left out of the coach summary unless "Coaches can see these numbers" is on (Apple 5.1.3).
-- **Needs a development build for Health** (not Expo Go). `app.json` has the HealthKit plugin (no background delivery), Health Connect plugin, the five READ permissions and `minSdkVersion` 26; verified with `expo prebuild`. Not yet tried on a real phone: that needs an EAS build.
+- **Needs a development build for Health** (not Expo Go). `app.json` has the HealthKit plugin (no background delivery), Health Connect plugin, the five READ permissions and `minSdkVersion` 26; verified with `expo prebuild`. Works on a real iPhone (1 January 2027); Health Connect not yet tried on a real Android phone.
 - **Bottom tab bar** with a + in the middle: a thought (appended to today's journal as a new paragraph), gratitude, tick a habit, a glass of water, or a habit or goal (opens Edit). Tabs keep role `tab` and the same names.
 - Tests: `tests/unit.sh` (adds `connected.test.mjs`), `tests/e2e/connected.js`.
+
+## Ten fixes from the iPhone test (1 January 2027)
+
+Found by going through the app on an iPhone simulator (iOS 27).
+
+- **Store build keys.** `src/config.js` read its keys as `process.env[name]`, which is always empty in a release build, so no key reached the app. Each one is now written out as `process.env.EXPO_PUBLIC_X`. Keep it that way; `tests/unit.sh` fails if the old form comes back.
+- **No lost text.** Opening Premium from Edit saves the changes first (with Undo). In setup, Continue adds a habit or goal that was typed but not added; a goal without a number stays on the page and says what's missing. In the + sheet, a tap outside while writing only closes the keyboard, and unsaved text is kept until it's saved or the app closes (in memory only, per account).
+- **First week.** Days before the first habit tick ever don't count in `weekStats`, so joining on a Friday shows "1 of 3", not "1 of 15". The same rule feeds "n of m days", the habit medal and the check-in insights.
+- **"From Apple Health"** shows only when a number on that day came from Health, and says "Some from" when it's mixed. Which numbers came from Health is kept with the per-phone Health settings (`filled` in `plumo.health.<uid>`). The planner data has not changed shape, so there is no migration. Days imported before this have no label until the next import covers them.
+- **Coach errors** show the message for what went wrong, never raw error text.
+- **Layout.** Switches are centred in their rows. Long text boxes stay above the iPhone keyboard as they grow (`Screen` and `Input` in `components.js`). Each setup step opens at the top, and the goal fields stay in view above the keyboard.
+- **`react-native-purchases` is on v11, not v12.** v12 dropped CocoaPods, which this project's iPhone build uses.
+- Not tried yet: real keys, payments, coach replies, real Health numbers, or an Android phone.
+
+## Five small fixes (1 January 2027)
+
+- **Sign-up and sign-in:** the keyboard's "next" goes from name to email to password.
+- **Sign-up wording:** "locked before it's backed up, and can't be read without your password or recovery code", the same promise as the Backup page.
+- **Today:** the streak line keeps its space when there is no streak, so the first tick of the day doesn't move the page.
+- **Edit:** a new goal typed without a number is no longer dropped. Save, the Premium links and the links to other pages stay on Edit, say what's missing and go to Target. Cancel asks first, as for any other change. `SheetPage` takes an optional `ready` function for this.
+- **README:** the year review opens on 15 December, as in the app.
+- Tests: new checks in `tests/e2e/acct.js`, `today.js` and `edit.js`.
+
+## App id (1 January 2027)
+
+- The app id is `com.quietyear.plumo` on iPhone and Android, replacing the placeholder. Use the same id in App Store Connect, Google Play and RevenueCat. Not registered with Apple or Google yet.
+
+## Reminders reach the phone straight away (1 January 2027)
+
+- Found on a real iPhone test: changing a reminder saved the time at once, but the phone's schedule was only updated 1.5 seconds later. Closing Plumo in between left the old schedule.
+- Now a change to a reminder is scheduled immediately, all 14 days at once. Ticks still wait 1.5 seconds, but leaving the app finishes a waiting update. Updates run one at a time and the newest wins (`latestOnly` in `reminderPlan.js`, unit tested).
+- The main cause on the iPhone: swiping Plumo closed cancelled every reminder, because iOS takes the screen down and that ran the sign-out clean-up. Reminders are now cancelled only when nobody is signed in (`Gate` in `App.js`), never when `RemindersProvider` goes away.
+- Checked on a real iPhone (iOS 27.3.1) on 1 January 2027: the evening reminder arrived after Plumo was swiped closed. In the simulator, all 26 reminders stayed after a swipe, and signing out cleared them.
+- Building for iPhone from a folder that iCloud syncs (such as Desktop) can fail: iCloud leaves copies like `index 2.ts` in `node_modules`. Build from a folder outside iCloud, with a fresh `npm ci` and `pod install`.
+
+## Apple Health on a real iPhone (1 January 2027)
+
+- The owner tested Apple Health on their iPhone and reports that it works. Health Connect on Android is still untested.
+
+## Getting ready for launch (1 January 2027)
+
+Went through the code for unfinished parts, and ran Plumo day by day over six simulated weeks and New Year.
+
+- **Codes instead of links.** After sign-up and "Forgot password?" the app asks for a code from the email, then a new password. Before, a reset link had nowhere to go. The Supabase emails must use the templates in `supabase/email-templates/`.
+- **Offline.** With an expired sign-in and no connection the planner opens within about 3 seconds instead of showing sign-up. Being unable to reach the store no longer takes Premium away.
+- **Paywall.** Monthly equivalent, savings and trial length come from the store (`src/storePlans.js`). No free trial is promised on iPhone to someone who has had one. If the store can't be reached it says so, with Try again.
+- **Backup on a new phone.** After a reset it asks for the recovery code first. "Not now" works. A fresh setup made while the backup was locked never replaces the real plan when it's unlocked.
+- **Habits remember the day they were added** (`from`, optional, kept by `migrate()`; older habits have none). Adding a habit no longer lowers past weeks. In the new-year setup, unticking and re-ticking a habit keeps its history.
+- **Android:** the phone's own backup is off (`allowBackup: false`), because it would hold the planner unlocked. Plumo's encrypted backup does that job.
+- **For launch:** `server/Dockerfile` (not built yet), table permissions in `supabase/backups.sql`, and drafts in `docs/legal/` that need the owner's details and a lawyer's check.
+- Tests: `live.js` with `mock-live.js` (replaces `mock-all.js`), `days.js`, `storePlans.test.mjs`. Stand-ins only: real Supabase, RevenueCat, stores and Anthropic are still untested.
+- Known limit: two phones changing the plan itself (habits, goals, check-ins) while offline: the newest change wins for the whole plan. Days are merged one by one.
+- The project now lives in `~/Developer/Plumo`, outside iCloud.

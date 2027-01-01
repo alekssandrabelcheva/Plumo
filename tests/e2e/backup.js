@@ -85,7 +85,8 @@ run('backup', async () => {
   await newPhone('second-pass-2');
   await signIn('second-pass-2');
   await p.getByText('Welcome back', { exact: true }).waitFor();
-  await p.getByText('I reset my password: use my recovery code').click();
+  // The password just used doesn't open it, so the code is asked for straight away.
+  await p.getByLabel('Recovery code').waitFor();
   await typeIn(p, p.getByLabel('Recovery code'), 'wrong-code');
   await p.getByRole('button', { name: 'Unlock' }).click();
   await p.getByText('That recovery code doesn’t unlock this backup. Check it and try again.').waitFor();

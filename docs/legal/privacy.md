@@ -1,0 +1,49 @@
+# Plumo Privacy Policy
+
+> DRAFT, not published. Written from what the code does on 1 January 2027. Fill in every [bracket] and have
+> someone who knows privacy law check it before using it. Update it whenever the app handles data differently.
+
+Last updated: [date]
+
+Plumo is made by [legal name or company], [address], [country]. Questions: [privacy email].
+
+## In short
+- Your planner lives on your phone. Your journal, gratitude and year review are never sent to the coaches.
+- Backups are locked on your phone before they leave it. We can't read them.
+- No ads, no analytics, no selling of data.
+
+## What we handle, and why
+| What | Why | Where |
+| --- | --- | --- |
+| Name, email and password | Your account. The password is stored by our sign-in provider only in a scrambled (hashed) form. | Supabase, [region] |
+| Your planner, including journal and any health numbers in it | Backup and using more than one phone. Encrypted on your phone with a key locked by your password and recovery code. | Supabase, [region] |
+| Subscription status and purchase history | To unlock Premium. We never see your card. | Apple or Google, and RevenueCat |
+| Coach messages and a short summary | Only when you use a coach. The summary holds your word of the year, goals, habits, daily targets and progress, energy, today's one thing and your weekly check-in. | Our server at [host, region], then Anthropic |
+| IP address | To limit misuse of our server. Kept in memory for about an hour. | Our server; our hosts may also keep short-lived logs |
+
+The legal reasons (GDPR) are: providing the service you asked for (account, backup, subscription, coaches), your
+consent (health numbers), and our legitimate interest in keeping the service safe. [Check with a lawyer.]
+
+## Apple Health and Health Connect
+Only if you connect it, Plumo reads steps, water, exercise, sleep and mindful minutes to fill in your daily
+targets. It never writes anything back. These numbers stay in your planner and its encrypted backup. Coaches see
+them only if you switch that on. They are never used for advertising or sold.
+
+## Reminders
+Reminders are scheduled on your phone. Nothing is sent to us.
+
+## How long we keep it
+Until you delete your account (Account → Delete account). That removes your account and backup, and asks RevenueCat
+to delete your purchase record. Apple and Google keep their own purchase records. Anthropic's and our other
+providers' retention: [check each provider's current terms].
+
+## Your rights
+You can see and change your data in the app, save a copy (Account → Backup and sync → Save a backup file), and
+delete it. You can also write to [privacy email], or complain to your data protection authority.
+
+## Children
+Plumo isn't meant for people under [16, or the age in your country].
+
+## Transfers and changes
+Some providers work outside your country. [Describe the safeguards, such as standard contractual clauses.]
+If this policy changes in a way that matters, we'll say so in the app before it applies.

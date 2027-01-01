@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { areaColor, areaColorOf, F, useTheme } from '../theme';
@@ -8,7 +8,7 @@ import { useBilling } from '../billing';
 import { FREE } from '../config';
 import { GOAL_IDEAS, HABIT_IDEAS, WORDS } from '../suggestions';
 import { AreaPicker, AreasEditor, Btn, Chip, Dot, Input, LinkBtn, NumberField, Row, SwitchRow, T, Tick } from '../components';
-import { isReading, nextAreaColor, nid, thousands, TODAY_SECTIONS } from '../utils';
+import { isReading, nextAreaColor, nid, thousands, today, TODAY_SECTIONS } from '../utils';
 
 const STEPS = ['hello', 'word', 'areas', 'habits', 'goals', 'today', 'done'];
 
@@ -70,7 +70,17 @@ export default function Welcome({ again, newYear, onClose }) {
   const [gTitle, setGTitle] = useState('');
   const [gTarget, setGTarget] = useState('');
   const [gUnit, setGUnit] = useState('');
+  const [gMsg, setGMsg] = useState('');
   const step = STEPS[i];
+  // "Write your own" is at the bottom of its page: bring all its fields above the keyboard.
+  const scroll = useRef(null);
+  const toEnd = () => setTimeout(() => scroll.current && scroll.current.scrollToEnd({ animated: true }), 350);
+  const writing = !!gTitle.trim() || !!custom.trim();
+  useEffect(() => {
+    if (!writing) return undefined;
+    const id = toEnd();
+    return () => clearTimeout(id);
+  }, [writing]);
   // Pages a day only matters to someone who picked a reading habit or goal.
   const wantsReading = [...habits.map((h) => h.name), ...goals.map((g) => `${g.title} ${g.unit}`)].some(isReading);
   // The reading target follows the choices above until it's switched by hand.
@@ -86,15 +96,20 @@ export default function Welcome({ again, newYear, onClose }) {
   const areaCol = (id) => areaColorOf(local, id, th);
   const knownArea = (id) => (areasOn && areas.some((a) => a.id === id) ? id : '');
 
+  // A habit you already had comes back as itself, with its history; anything else starts today.
+  const habitFor = (name, area) => {
+    const had = set.onboarded && set.habits.find((h) => h.name === name);
+    return had ? { ...had, area: knownArea(had.area) } : { id: nid('h'), from: today(), name, area: knownArea(area) };
+  };
   const toggleHabit = (idea) => {
     const on = habits.some((h) => h.name === idea.name);
     if (on) setHabits(habits.filter((h) => h.name !== idea.name));
-    else if (habits.length < maxH) setHabits([...habits, { id: nid('h'), name: idea.name, area: knownArea(idea.area) }]);
+    else if (habits.length < maxH) setHabits([...habits, habitFor(idea.name, idea.area)]);
   };
   const addCustomHabit = () => {
     const n = custom.trim();
     if (!n || habits.length >= maxH || habits.some((h) => h.name === n)) return;
-    setHabits([...habits, { id: nid('h'), name: n, area: knownArea(customArea) }]);
+    setHabits([...habits, habitFor(n, customArea)]);
     setCustom('');
   };
   const toggleGoal = (idea) => {
@@ -112,6 +127,7 @@ export default function Welcome({ again, newYear, onClose }) {
     setGTitle('');
     setGTarget('');
     setGUnit('');
+    setGMsg('');
   };
 
   const finish = () => {
@@ -146,7 +162,20 @@ export default function Welcome({ again, newYear, onClose }) {
     onClose && onClose();
   };
 
-  const next = () => (step === 'done' ? finish() : setI(i + 1));
+  // Typed but not added yet: Continue adds it too. A goal still needs its number first.
+  const next = () => {
+    if (step === 'done') return finish();
+    if (step === 'habits') addCustomHabit();
+    if (step === 'goals' && gTitle.trim() && goals.length < maxG) {
+      if (!(gT > 0)) {
+        setGMsg('Add a target number for this goal, or clear it to carry on.');
+        toEnd();
+        return undefined;
+      }
+      addCustomGoal();
+    }
+    return setI(i + 1);
+  };
   const first = (user.name || '').split(' ')[0];
 
   let body;
@@ -214,7 +243,7 @@ export default function Welcome({ again, newYear, onClose }) {
         </View>
         {habits.length < maxH ? (
           <View style={{ gap: 10, paddingTop: 6 }}>
-            <Input placeholder="Or write your own…" value={custom} onChangeText={setCustom} onSubmitEditing={addCustomHabit} returnKeyType="done" />
+            <Input placeholder="Or write your own…" value={custom} onChangeText={setCustom} onSubmitEditing={addCustomHabit} returnKeyType="done" onFocus={toEnd} />
             {custom.trim() ? (
               <>
                 <AreaPicker set={local} value={customArea} onChange={setCustomArea} />
@@ -248,13 +277,14 @@ export default function Welcome({ again, newYear, onClose }) {
         </View>
         {goals.length < maxG ? (
           <View style={{ gap: 10, paddingTop: 6 }}>
-            <Input placeholder="Or write your own goal…" value={gTitle} onChangeText={setGTitle} />
+            <Input placeholder="Or write your own goal…" value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} onFocus={toEnd} />
             {gTitle.trim() ? (
               <>
                 <Row gap={16}>
-                  <Input style={{ flex: 1 }} placeholder="Target, e.g. 12" value={gTarget} onChangeText={setGTarget} keyboardType="decimal-pad" />
-                  <Input style={{ flex: 1 }} placeholder="Unit, e.g. lessons" value={gUnit} onChangeText={setGUnit} />
+                  <Input style={{ flex: 1 }} placeholder="Target, e.g. 12" value={gTarget} onChangeText={(v) => { setGTarget(v); setGMsg(''); }} keyboardType="decimal-pad" onFocus={toEnd} />
+                  <Input style={{ flex: 1 }} placeholder="Unit, e.g. lessons" value={gUnit} onChangeText={setGUnit} onFocus={toEnd} />
                 </Row>
+                {gMsg ? <T v="label" c={th.danger} accessibilityLiveRegion="polite">{gMsg}</T> : null}
                 <Btn small title="Add" kind="primary" onPress={addCustomGoal} disabled={!(gT > 0)} style={{ alignSelf: 'flex-start' }} />
               </>
             ) : null}
@@ -339,7 +369,8 @@ export default function Welcome({ again, newYear, onClose }) {
         </Row>
         {i > 0 ? <Progress i={i} /> : null}
       </View>
-      <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 28, paddingBottom: 32, maxWidth: 520, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
+      {/* A new page for each step, so it always opens at the top. */}
+      <ScrollView key={step} ref={scroll} contentContainerStyle={{ padding: 24, paddingTop: 28, paddingBottom: 32, maxWidth: 520, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         {body}
       </ScrollView>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), borderTopWidth: 0.5, borderTopColor: th.line }}>

@@ -22,6 +22,7 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 | `remove.js` | Remove in Edit (draft, footer Undo, 6 s note, saved bar Undo), milestone/goal remove + Undo bar, no people add/remove on Today |
 | `reading.js` | Reading target on only when a reading habit or goal is chosen; switched on in Customise Today |
 | `interact2.js` | Old `{set,days}` data opens and is split into per-year keys; Today trackers/energy/areas/calm/people (+undo); Week → Edit → Customise; check-ins; Goals |
+| `days.js` | Six weeks of daily use by tapping, then New Year: ticks, streaks, weeks, journal, a habit added later, midnight with the app open and the clock change, against a separate count (`node days.js <dir> America/New_York` for another time zone) |
 | `storage.js` | Per-year days keys, unchanged years not rewritten, unreadable settings or year → error screen, Try again, never overwritten |
 | `review.js` | December pop-up, snooze, year review, rollover to the next year (`node review.js <dir> free` for the free plan) |
 | `year.js` | Year view (Week \| Year): ways in (Today Day N, Week link, Goals link), 12 Monday-first month blocks, colours vs legend swatches, every Colour by option (legend/summary), day panel (‹ ›, never past today, Fill it in / Open this day), weeks view (53 unique weeks, 28 Dec in Jan, future disabled, Open this week → check-in title), year nav and December plan year, goals card status, empty states, free month view + paywall, dark mode |
@@ -30,9 +31,11 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 
 `tests/e2e/lib.js` holds the shared helpers (seed a signed-in preview account, read settings + all year keys, etc.).
 
-Unit tests: `tests/unit.sh` (utils, merge, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
+Unit tests: `tests/unit.sh` (utils, merge, store prices, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
 
-`tests/e2e/mock-all.js` stands in for Supabase, RevenueCat and Anthropic on port 8799 to test the server without real keys.
+`live.js` tests live mode: sign-up and password-reset codes, offline start, backup on several phones, the coach and
+account deletion, through the real coach server, with `mock-live.js` standing in for Supabase, RevenueCat and Anthropic.
+It needs its own export; the command is at the top of the file. `run-all.sh` skips it unless `PLUMO_LIVE_DIR` is set.
 
 Tips: type with click + `keyboard.type` (not `fill`), wait ~700 ms before reading storage (saves are delayed 400 ms),
 use `page.clock.install` to test December. Days live in `plumo.days.<uid>.<year>`, not in `plumo.data.<uid>`.

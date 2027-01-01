@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 import { F, mix, useTheme } from '../theme';
 import { useBilling } from '../billing';
@@ -29,12 +29,21 @@ function PlanOption({ p, on, onPress }) {
 
 export default function Paywall() {
   const th = useTheme();
-  const { plans, purchase, restore, mode, premium } = useBilling();
+  const { plans, purchase, restore, loadPlans, mode, premium } = useBilling();
   const { back, paywallReason } = useNav();
   const [pick, setPick] = useState('yearly');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const p = plans[pick];
+  const closed = !plans.yearly.available && !plans.monthly.available;
+  // Opened while offline, say: ask the store again each time this page opens.
+  useEffect(() => { if (closed) loadPlans(); }, []);
+  const retry = async () => {
+    setBusy(true);
+    setMsg('');
+    if (!(await loadPlans())) setMsg('Still can’t reach the store. Check your connection and try again.');
+    setBusy(false);
+  };
 
   const buy = async () => {
     setBusy(true);
@@ -109,9 +118,15 @@ export default function Paywall() {
         </Row>
         <T v="small" style={{ textAlign: 'center' }}>
           {p.trial
-            ? `Free for 7 days, then ${p.price} a ${p.per}. Cancel any time before the trial ends and you won’t be charged.`
+            ? `Free for ${p.trialDays}, then ${p.price} a ${p.per}. Cancel any time before the trial ends and you won’t be charged.`
             : `${p.price} a ${p.per}, renews automatically. Cancel any time.`}
         </T>
+        {closed ? (
+          <Row style={{ justifyContent: 'center', flexWrap: 'wrap' }} gap={8}>
+            <T v="small">The store can’t be reached right now.</T>
+            <LinkBtn title="Try again" onPress={retry} />
+          </Row>
+        ) : null}
         {msg ? <T v="label" c={th.danger} style={{ textAlign: 'center' }}>{msg}</T> : null}
         <Row style={{ justifyContent: 'center', flexWrap: 'wrap' }} gap={18}>
           <LinkBtn title="Restore purchases" onPress={doRestore} color={th.mute} />

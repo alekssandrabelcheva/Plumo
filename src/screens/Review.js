@@ -120,7 +120,7 @@ export default function Review() {
             <T v="h3">How it felt</T>
             <T mute>
               {st.energy != null ? `Average energy ${Math.round(st.energy * 10) / 10} out of 10. ` : ''}
-              {st.checkins ? `${st.checkins} weekly check-ins; most often “${MOODS[st.moods.indexOf(Math.max(...st.moods))]}”.` : 'No weekly check-ins yet.'}
+              {st.checkins ? `${st.checkins} weekly ${st.checkins === 1 ? 'check-in' : 'check-ins'}; most often “${MOODS[st.moods.indexOf(Math.max(...st.moods))]}”.` : 'No weekly check-ins yet.'}
             </T>
             {st.goals ? (
               <View style={{ gap: 6 }}>

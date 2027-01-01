@@ -24,7 +24,7 @@ import Edit from './src/screens/Edit';
 import Customise from './src/screens/Customise';
 import Backup, { SyncGate } from './src/screens/Backup';
 import { SyncProvider } from './src/sync';
-import { RemindersProvider } from './src/reminders';
+import { cancelReminders, RemindersProvider } from './src/reminders';
 import { HealthProvider } from './src/health';
 import Welcome from './src/screens/Welcome';
 import Review from './src/screens/Review';
@@ -127,6 +127,7 @@ function Shell() {
   const { tab, setTab, back, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen } = useNav();
   const { set } = useStore();
   const [adding, setAdding] = React.useState(false);
+  const [drafts, setDrafts] = React.useState({ thought: '', grateful: '' });
   const kbOpen = useKeyboardOpen();
   // Android back: close the + sheet or an open page, then go to Today, then leave the app.
   useEffect(() => {
@@ -155,7 +156,7 @@ function Shell() {
       </KeyboardAvoidingView>
       {TABS.includes(tab) && !kbOpen ? <TabBar onAdd={() => setAdding(true)} /> : null}
       {SHEETS.includes(tab) ? null : <UndoBar above={TABS.includes(tab) ? 60 : 0} />}
-      {adding ? <QuickAdd onClose={() => setAdding(false)} /> : null}
+      {adding ? <QuickAdd onClose={() => setAdding(false)} drafts={drafts} setDrafts={setDrafts} /> : null}
       {!promptSeen && reviewDue(set) && tab !== 'Review' ? <ReviewPrompt /> : null}
     </View>
   );
@@ -267,6 +268,9 @@ function SafeShell() {
 function Gate() {
   const th = useTheme();
   const { user, ready } = useAuth();
+  // Signed out or account deleted: that account's reminders stop.
+  const signedOut = ready && !user;
+  React.useEffect(() => { if (signedOut) cancelReminders(); }, [signedOut]);
   if (!PREVIEW_ALLOWED && (AUTH_MODE === 'preview' || BILLING_MODE === 'preview')) {
     return (
       <View style={{ flex: 1, backgroundColor: th.bg, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }}>

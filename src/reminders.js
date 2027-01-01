@@ -7,7 +7,7 @@ import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNav, useStore } from './store';
 import { getDay, today } from './utils';
-import { cleanReminders, planReminders } from './reminderPlan';
+import { cleanReminders, latestOnly, planReminders } from './reminderPlan';
 
 let N = null;
 if (Platform.OS !== 'web') {
@@ -32,20 +32,24 @@ if (N) {
   } catch (e) {}
 }
 
-async function schedule(list) {
+const schedule = latestOnly(async (list) => {
   if (!N) return;
   await N.cancelAllScheduledNotificationsAsync();
   if (!list.length) return;
   if (Platform.OS === 'android') {
     await N.setNotificationChannelAsync('reminders', { name: 'Reminders', importance: N.AndroidImportance ? N.AndroidImportance.DEFAULT : 3 });
   }
-  for (const r of list) {
-    await N.scheduleNotificationAsync({
+  // All at once: one by one took over a second, and closing the app stopped it halfway.
+  await Promise.all(list.map((r) =>
+    N.scheduleNotificationAsync({
       content: { title: r.title, body: r.body, data: { plumo: r.kind, date: r.date } },
       trigger: { type: N.SchedulableTriggerInputTypes ? N.SchedulableTriggerInputTypes.DATE : 'date', date: r.at, channelId: 'reminders' },
-    });
-  }
-}
+    })
+  ));
+});
+
+// For when nobody is signed in (see Gate in App.js).
+export const cancelReminders = () => schedule([]).catch(() => {});
 
 // Returns 'granted' | 'denied' | 'unavailable'.
 async function askPermission() {
@@ -75,25 +79,37 @@ export function RemindersProvider({ children }) {
     return () => { live = false; };
   }, [uid]);
 
-  // A new day, or back from the background: plan again.
+  // Hands the newest plan to the phone now, in place of any re-plan still waiting.
+  const planNow = useRef(null);
+  planNow.current = () => {
+    clearTimeout(timer.current);
+    timer.current = null;
+    if (settings) schedule(planReminders(settings, set, days)).catch(() => {});
+  };
+
+  // Back from the background: check for a new day. Leaving the app: don't wait, it may be closed.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (st) => st === 'active' && setToday(today()));
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') setToday(today());
+      else if (timer.current) planNow.current();
+    });
     return () => sub.remove();
   }, []);
+
+  // A reminder switched on or off, or moved: straight away.
+  useEffect(() => { planNow.current(); }, [settings]);
 
   // Today's evening words and "already done" follow what's ticked, so re-plan shortly after changes.
   const todayLog = JSON.stringify(getDay(days, day));
   useEffect(() => {
     if (!settings) return;
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      schedule(planReminders(settings, set, days)).catch(() => {});
-    }, 1500);
-    return () => clearTimeout(timer.current);
-  }, [settings, set.habits, set.trackers, set.today, todayLog, day]);
+    timer.current = setTimeout(() => planNow.current(), 1500);
+  }, [set.habits, set.trackers, set.today, todayLog, day]);
 
-  // Signing out (this provider goes away): this account's reminders stop.
-  useEffect(() => () => { if (N) N.cancelAllScheduledNotificationsAsync().catch(() => {}); }, []);
+  // Never cancel reminders here: iOS also takes this provider away when the app is swiped closed,
+  // and they must still arrive then. Signing out cancels them in Gate (App.js).
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   // Tapping a reminder opens Today.
   useEffect(() => {

@@ -69,6 +69,26 @@ export function toTrackerValues(raw, set) {
   return out;
 }
 
+// The numbers on show that came from Health: { date: { trackerId: value } }. Worked out after an
+// import, when a day shows the Health number unless a higher one was typed.
+export function healthFilled(byDay, set, days) {
+  const out = {};
+  for (const [d, raw] of Object.entries(byDay)) {
+    const tr = (days[d] && days[d].tr) || {};
+    for (const [id, v] of Object.entries(toTrackerValues(raw, set))) {
+      if (v >= (tr[id] || 0)) (out[d] = out[d] || {})[id] = v;
+    }
+  }
+  return out;
+}
+
+// For one day's numbers: 'all', 'some' or '' (none) of them came from Health.
+export function healthShare(filledDay, tr, ids) {
+  const shown = ids.filter((id) => (tr[id] || 0) > 0);
+  const from = shown.filter((id) => filledDay && filledDay[id] === tr[id]);
+  return !from.length ? '' : from.length === shown.length ? 'all' : 'some';
+}
+
 // Which days change, and how: { date: { trackerId: newValue } }. Only raises numbers.
 export function healthChanges(byDay, set, days) {
   const out = {};

@@ -33,7 +33,8 @@ Your planner lives on your phone, with a backup and sync that is encrypted on th
 **Option B: your own build with a free Apple ID (needs a Mac with Xcode).** This includes Apple Health. The app
 stops opening after 7 days; run step 4 again to renew it.
 1. Install Xcode from the Mac App Store, open it once, and sign in with your Apple ID (Xcode → Settings → Accounts).
-2. In `app.json`, change `com.yourname.plumo` to something unique, e.g. `com.<yourname>.plumo`.
+2. In `app.json`, change `com.quietyear.plumo` to a test id for now, e.g. `com.quietyear.plumo.test`, so the real id
+   isn't tied to a free Apple ID. Don't commit that change.
 3. On the iPhone: Settings → Privacy & Security → Developer Mode → on (the phone restarts). Connect it with a cable.
 4. In this folder:
    ```bash
@@ -60,10 +61,10 @@ phone, and the coaches need the coach server. Remote push isn't used (reminders 
 - **Edit page** (Edit at the top): add, rename and remove habits and goals, set daily targets, rename life areas,
   or run the welcome setup again.
 - **Plan year**: stored in the data as `year`. New accounts plan the current year, or next year if they sign up in December.
-- **Year in review**: from 1 December a pop-up invites people to review the year (numbers, then private reflection
+- **Year in review**: from 15 December a pop-up invites people to review the year (numbers, then private reflection
   questions stored with the journal and never sent to the coaches). Afterwards "Plan next year" reruns the setup for
   the new year, keeping habits and offering unfinished goals with their progress. Also reachable any time from Goals.
-  To try it, change your device date to December of the plan year.
+  To try it, change your device date to 15 December of the plan year, or later.
 
 ## Preview mode
 
@@ -80,11 +81,15 @@ Set in `src/config.js`:
 
 ## Go live: accounts (Supabase)
 
-1. Create a project at supabase.com. Under Authentication → Providers, keep Email on.
+1. Create a project at supabase.com. Under Authentication → Providers, keep Email and "Confirm email" on. Under
+   Authentication → Emails, paste `supabase/email-templates/confirm-signup.html` and `reset-password.html`: the app
+   asks for a code, so the emails must contain `{{ .Token }}`. Supabase's own email sender is only for trying things
+   out; set up your own SMTP sender there before launch.
 2. Put the project URL and **anon** key in `.env` as `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 3. Give the server `SUPABASE_URL`, `SUPABASE_ANON_KEY` (checks sign-in tokens) and `SUPABASE_SERVICE_ROLE_KEY`
    (secret, server only; used only to delete accounts, which Apple requires for any app with sign-up).
 4. Set your real Terms and Privacy Policy links: `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_PRIVACY_URL`.
+   Drafts to complete and have checked are in `docs/legal/`.
 5. Backup and sync: in the Supabase SQL editor, run `supabase/backups.sql` once. It creates the `backups`
    table (one encrypted row per account, row-level security, deleted with the account).
 
@@ -114,6 +119,9 @@ Subscriptions must go through Apple's and Google's in-app purchase systems.
    `EXPO_PUBLIC_SERVER_URL=http://192.168.1.20:8787`
 4. Restart Expo with `npx expo start -c`.
 
+To host it, any service that runs Node 18+ works (start command `npm start` in `server/`), or use `server/Dockerfile`.
+Behind the host's own proxy, set `TRUST_PROXY=1`. It must be up for account deletion too, not only for the coaches.
+
 Server settings (environment variables), besides the required secrets above: `PORT` (default 8787),
 `HOST` (default 0.0.0.0, or 127.0.0.1 with `ALLOW_OPEN=1`), `COACH_MODEL` (default `claude-sonnet-5-5`),
 `COACH_LIMIT_PER_HOUR` (per user, default 40), `IP_LIMIT_PER_HOUR` (per IP, checked before sign-in, default 120),
@@ -134,7 +142,7 @@ npm install -g eas-cli
 eas build --platform ios       # needs an Apple Developer account
 eas build --platform android   # produces an installable APK/AAB
 ```
-Change the bundle id `com.yourname.plumo` in `app.json` first.
+The app id is `com.quietyear.plumo` on both stores (set in `app.json`). It can't change once a build is uploaded.
 
 ## Code map
 
