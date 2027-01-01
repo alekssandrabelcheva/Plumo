@@ -37,7 +37,7 @@ export const PREMIUM_FEATURES = [
   'Unlimited habits and goals',
   'Week insights from your weekly check-ins',
   'Medals and charts for energy and life areas',
-  'Your year in weeks, and a full year in review',
+  'Your whole year in colour, day by day, and a full year in review',
 ];
 
 // Links the paywall must show (Apple requires Terms and Privacy). Replace with your real pages.

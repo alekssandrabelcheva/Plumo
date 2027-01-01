@@ -86,40 +86,97 @@ export const Input = React.forwardRef(function Input({ style, multiline, big, ..
 });
 
 // Keeps whatever is typed (empty, "1.", "1,5") and saves a number on blur.
-export function NumberField({ value, onChange, style, min = 0, ...rest }) {
-  const [text, setText] = useState(String(value ?? ''));
+// integer: whole numbers only ("7,342" and "7 342" paste fine); an empty field saves 0.
+// format: how the value reads when not being edited (e.g. 7,342). max: upper limit.
+// live: save on every valid keystroke (default) or only when leaving the field.
+export function NumberField({ value, onChange, style, min = 0, max = Infinity, integer, format, live = true, onFocus, onBlur, keyboardType, ...rest }) {
+  const shown = (v) => (v == null ? '' : format ? format(v) : String(v));
+  const [text, setText] = useState(shown(value));
   const focused = useRef(false);
+  const [isFocused, setIsFocused] = useState(false);
   useEffect(() => {
-    if (!focused.current) setText(String(value ?? ''));
-  }, [value]);
+    if (!focused.current) setText(shown(value));
+  }, [value, isFocused]);
+  const read = (t) => (integer ? parseInt(String(t).replace(/[^\d]/g, ''), 10) : parseFloat(String(t).replace(',', '.')));
+  const clampV = (n) => Math.min(max, Math.max(min, n));
   const save = () => {
     focused.current = false;
-    const n = parseFloat(String(text).replace(',', '.'));
+    setIsFocused(false);
+    const n = read(text);
     if (isFinite(n)) {
-      const v = Math.max(min, n);
-      onChange(v);
-      setText(String(v));
-    } else setText(String(value ?? ''));
+      const v = clampV(n);
+      if (v !== value) onChange(v);
+      setText(shown(v));
+    } else if (integer && String(text).trim() === '') {
+      if (value !== 0) onChange(0);
+      setText(shown(0));
+    } else setText(shown(value));
+    if (onBlur) onBlur();
   };
   // Valid numbers count straight away, so tapping Save right after typing keeps them.
   const change = (t) => {
     setText(t);
-    const n = parseFloat(String(t).replace(',', '.'));
-    if (isFinite(n) && n >= min) onChange(n);
+    if (!live) return;
+    const n = read(t);
+    if (isFinite(n) && n >= min) onChange(clampV(n));
   };
   return (
     <Input
       value={text}
       onChangeText={change}
-      onFocus={() => (focused.current = true)}
+      onFocus={() => {
+        focused.current = true;
+        setIsFocused(true);
+        if (integer) {
+          setText(value ? String(value) : '');
+          // Typing replaces the number (phones do this with selectTextOnFocus).
+          // (web: select the focused box; again once the click has finished.)
+          if (Platform.OS === 'web' && typeof document !== 'undefined') {
+            const start = value ? String(value) : '';
+            const pick = () => {
+              const d = document.activeElement;
+              // Only while the box still holds the number: once typing starts, leave it alone.
+              if (d && d.tagName === 'INPUT' && start && d.value === start) d.select();
+            };
+            [0, 150].forEach((ms) => setTimeout(pick, ms));
+          }
+        }
+        if (onFocus) onFocus();
+      }}
       onBlur={save}
       onSubmitEditing={save}
-      keyboardType="decimal-pad"
+      keyboardType={keyboardType || (integer ? 'number-pad' : 'decimal-pad')}
       returnKeyType="done"
       selectTextOnFocus={Platform.OS !== 'web'}
       style={[{ minWidth: 64, textAlign: 'center' }, style]}
       {...rest}
     />
+  );
+}
+
+// Two or three options in a pill (Week | Year, Days | Weeks).
+export function Seg({ options, value, onChange, small, style, label }) {
+  const th = useTheme();
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={[{ flexDirection: 'row', borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: th.line, padding: 2, height: small ? 34 : 38 }, style]}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={o.a11y || o.label}
+            aria-selected={on}
+            hitSlop={{ top: 5, bottom: 5 }}
+            style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? th.fill : 'transparent' }}
+          >
+            <Text style={{ fontFamily: F.sansMed, fontSize: small ? 13 : 14, color: on ? th.onRose : th.mute }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -228,7 +285,7 @@ export function ProgressBar({ value, color, height = 4, style }) {
   const th = useTheme();
   const p = Math.max(0, Math.min(1, value || 0));
   return (
-    <View style={[{ height, borderRadius: height / 2, backgroundColor: th.cell, overflow: 'hidden' }, style]}>
+    <View style={[{ height, borderRadius: height / 2, backgroundColor: th.track, overflow: 'hidden' }, style]}>
       <View style={{ width: `${p * 100}%`, height: '100%', borderRadius: height / 2, backgroundColor: color || th.rose }} />
     </View>
   );

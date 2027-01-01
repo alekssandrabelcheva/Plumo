@@ -47,7 +47,7 @@ export function diffDays(a, b) {
 export const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // Adds the year when the date isn't in this year.
 export function fmtDay(s) {
@@ -99,9 +99,9 @@ export function clamp(v, a, b) {
 // ---------- Defaults & versioning ----------
 
 export const DEFAULT_TRACKERS = [
-  { id: 'water', name: 'Water', unit: 'glasses', goal: 6, step: 1, big: 2, bigLabel: 'bottle 0.5 L', litresPer: 0.25 },
-  { id: 'reading', name: 'Reading', unit: 'pages', goal: 20, step: 1 },
-  { id: 'steps', name: 'Steps', unit: 'steps', goal: 8000, step: 1000 },
+  { id: 'water', name: 'Water', unit: 'glasses', goal: 6, step: 1, max: 40, big: 2, bigLabel: 'bottle 0.5 L', litresPer: 0.25 },
+  { id: 'reading', name: 'Reading', unit: 'pages', goal: 20, step: 5, max: 2000 },
+  { id: 'steps', name: 'Steps', unit: 'steps', goal: 8000, step: 1000, max: 150000 },
 ];
 
 export const DEFAULT_CALM = [
@@ -328,9 +328,11 @@ export function weekStats(set, days, mon) {
     const log = getDay(days, d);
     return set.habits.filter((h) => log.h[h.id]).length;
   });
-  const elapsed = dates.filter((d) => d <= t).length;
+  // Today only counts once something is ticked, so the evening doesn't look like a miss.
+  const counts = (d, i) => d < t || (d === t && per[i] > 0);
+  const elapsed = dates.filter(counts).length;
   const total = set.habits.length * elapsed;
-  const done = per.reduce((a, b, i) => (dates[i] <= t ? a + b : a), 0);
+  const done = per.reduce((a, b, i) => (counts(dates[i], i) ? a + b : a), 0);
   let best = -1;
   per.forEach((v, i) => {
     if (dates[i] <= t && v > 0 && (best === -1 || v > per[best])) best = i;
@@ -365,7 +367,7 @@ export function pct(goal) {
   return clamp(goal.cur / goal.target, 0, 1);
 }
 
-function active(log) {
+export function active(log) {
   return (
     Object.values(log.h).some(Boolean) ||
     Object.values(log.tr).some((v) => v > 0) ||
@@ -580,4 +582,221 @@ export function reviewDue(set, t = today()) {
   const r = set.reviews[set.year];
   if (r && r.done) return false;
   return !(r && r.snooze && t < r.snooze);
+}
+
+// ---------- Your year at a glance ----------
+
+export function weekdayName(s) {
+  return WEEKDAYS[parse(s).getDay()];
+}
+
+// The earliest day with anything logged, or null.
+export function firstLoggedDay(days) {
+  return Object.keys(days).filter(isValidIso).sort().find((k) => active(getDay(days, k))) || null;
+}
+
+// A habit "starts" on its first tick, so one added in June doesn't drag January down.
+export function habitStarts(days) {
+  const out = {};
+  Object.keys(days).sort().forEach((k) => {
+    const h = (days[k] && days[k].h) || {};
+    Object.keys(h).forEach((id) => {
+      if (h[id] && !out[id]) out[id] = k;
+    });
+  });
+  return out;
+}
+
+// A day counts towards totals once it's over, or today once something is logged.
+export function counted(days, d, t = today()) {
+  return d < t || (d === t && active(getDay(days, d)));
+}
+
+// What the year can be coloured by. Only options with something behind them.
+export function colourOptions(set, days, year) {
+  const inYear = Object.keys(days).filter((k) => k.startsWith(`${year}-`));
+  const hasTr = (id) => inYear.some((k) => (getDay(days, k).tr[id] || 0) > 0);
+  const out = [{ kind: 'habits', label: 'All habits', group: 'Habits' }];
+  set.habits.forEach((h) => out.push({ kind: 'habit', id: h.id, label: h.name || 'Untitled habit', group: 'Habits' }));
+  if (set.today.energy || inYear.some((k) => getDay(days, k).en != null)) out.push({ kind: 'energy', label: 'Energy', group: 'Daily' });
+  set.trackers.forEach((t) => {
+    if (t.on !== false || hasTr(t.id)) out.push({ kind: 'tracker', id: t.id, label: t.on === false ? `${t.name} (off)` : t.name, group: 'Daily' });
+  });
+  out.push({ kind: 'logged', label: 'Days you logged anything', group: 'Daily' });
+  return out;
+}
+export const byKey = (by) => `${by.kind}:${by.id || ''}`;
+
+// A day's raw value for the chosen colour: 0..1 (shares), 1..10 (energy) or null.
+export function dayValue(set, log, by, starts, d) {
+  switch (by.kind) {
+    case 'habits': {
+      const hs = set.habits.filter((h) => !starts[h.id] || starts[h.id] <= d);
+      if (!hs.length) return null;
+      return hs.filter((h) => log.h[h.id]).length / hs.length;
+    }
+    case 'habit':
+      return log.h[by.id] ? 1 : 0;
+    case 'energy':
+      return log.en;
+    case 'tracker': {
+      const t = tracker(set, by.id);
+      if (!t || !(t.goal > 0)) return 0;
+      return Math.min(1, (log.tr[by.id] || 0) / t.goal);
+    }
+    default:
+      return active(log) ? 1 : 0;
+  }
+}
+
+// 0..4 colour levels. Levels are skipped on purpose so neighbouring colours stay easy to tell apart.
+export function dayLevel(kind, v) {
+  if (v == null || v === 0) return 0;
+  if (kind === 'habits') return v >= 1 ? 4 : v >= 0.5 ? 3 : 2;
+  if (kind === 'energy') return v <= 3 ? 1 : v <= 6 ? 2 : v <= 8 ? 3 : 4;
+  if (kind === 'tracker') return v >= 1 ? 4 : v >= 0.5 ? 3 : 1;
+  return 4;
+}
+
+export const LEGENDS = {
+  habits: [[0, 'None'], [2, 'Some'], [3, 'Most'], [4, 'All']],
+  habit: [[0, 'Not done'], [4, 'Done']],
+  energy: [[0, 'Not logged'], [1, '1–3'], [2, '4–6'], [3, '7–8'], [4, '9–10']],
+  tracker: [[0, 'Nothing'], [1, 'Under half'], [3, 'Half or more'], [4, 'Goal met']],
+  logged: [[0, 'Nothing'], [4, 'Logged']],
+};
+export const WEEK_LEGENDS = {
+  habits: LEGENDS.habits,
+  habit: [[0, '0 days'], [2, '1–2'], [3, '3–5'], [4, '6–7']],
+  energy: LEGENDS.energy,
+  tracker: [[0, 'No days'], [2, 'Some days'], [3, 'Most days'], [4, 'Every day']],
+  logged: [[0, 'No days'], [2, 'Some days'], [3, 'Most days'], [4, 'Every day']],
+};
+
+// Every date of the year with its state ('b' before you started, 'p' past, 't' today, 'f' to come),
+// colour level and value, plus a one-line summary.
+export function yearModel(set, days, year, by, t = today()) {
+  const starts = habitStarts(days);
+  const first = firstLoggedDay(days) || t;
+  const cells = {};
+  let n = 0; // counted days
+  let full = 0;
+  let some = 0;
+  let enSum = 0;
+  let enN = 0;
+  let total = 0;
+  let run = 0;
+  let bestRun = 0;
+  const tr = by.kind === 'tracker' ? tracker(set, by.id) : null;
+  const len = daysInYear(year);
+  for (let i = 0, d = `${year}-01-01`; i < len; i++, d = addDays(d, 1)) {
+    const state = d < first ? 'b' : d > t ? 'f' : d === t ? 't' : 'p';
+    if (state === 'b' || state === 'f') {
+      cells[d] = { state, lvl: 0, v: null };
+      continue;
+    }
+    const log = getDay(days, d);
+    const v = dayValue(set, log, by, starts, d);
+    cells[d] = { state, lvl: dayLevel(by.kind, v), v };
+    if (!counted(days, d, t)) continue;
+    n += 1;
+    if (by.kind === 'energy') {
+      if (v != null) { enSum += v; enN += 1; }
+    } else if (v >= 1) full += 1;
+    else if (v > 0) some += 1;
+    if (tr) total += log.tr[tr.id] || 0;
+    if (by.kind === 'habit') { run = v ? run + 1 : 0; bestRun = Math.max(bestRun, run); }
+  }
+  let summary;
+  const started = `${year}-01-01` <= t;
+  if (!started) summary = `${year} hasn’t started yet.`;
+  else if (by.kind === 'habits' && !set.habits.length) summary = 'No habits yet. Add one, or colour your year by energy or steps.';
+  else if (!firstLoggedDay(days)) summary = 'Your year fills in as you log. Tick a habit on Today and today’s square takes colour.';
+  else if (by.kind === 'habits') summary = `All habits done on ${full} ${full === 1 ? 'day' : 'days'}, some on ${some}.` + (first.startsWith(`${year}-`) && first > `${year}-01-01` ? ` Since you started on ${fmtShort(first)}.` : '');
+  else if (by.kind === 'habit') {
+    const h = set.habits.find((x) => x.id === by.id);
+    summary = `${(h && h.name) || 'This habit'}: ${full} ${full === 1 ? 'day' : 'days'} so far · longest run ${bestRun} ${bestRun === 1 ? 'day' : 'days'}.`;
+  } else if (by.kind === 'energy') summary = enN ? `Average energy ${Math.round((enSum / enN) * 10) / 10} of 10, logged on ${enN} ${enN === 1 ? 'day' : 'days'}.` : 'No energy logged this year yet.';
+  else if (by.kind === 'tracker' && tr) {
+    summary = tr.id === 'water'
+      ? `Water goal met on ${full} ${full === 1 ? 'day' : 'days'} · ${thousands(Math.round(total * (tr.litresPer || 0) * 10) / 10)} L of water this year.`
+      : `${tr.name} goal met on ${full} ${full === 1 ? 'day' : 'days'} · ${thousands(total)} ${tr.unit} this year.`;
+  } else summary = `Something logged on ${full} of ${n} ${n === 1 ? 'day' : 'days'}.`;
+  return { cells, first, summary, counted: n, full, some };
+}
+
+// Weeks of the year in month rows. A week belongs to the month of its Thursday.
+export function yearWeekModel(set, days, year, by, t = today()) {
+  const starts = habitStarts(days);
+  const first = firstLoggedDay(days) || t;
+  const rows = MONTHS.map(() => []);
+  yearWeeks(year).forEach((mon) => {
+    const thu = addDays(mon, 3);
+    const m = thu < `${year}-01-01` ? 0 : thu > `${year}-12-31` ? 11 : parse(thu).getMonth();
+    const dates = weekDates(mon);
+    let state = 'p';
+    if (mon > monday(t)) state = 'f';
+    else if (dates[6] < first) state = 'b';
+    const cnt = dates.filter((d) => d >= first && counted(days, d, t));
+    let lvl = 0;
+    let text = '';
+    if (state === 'p' && cnt.length) {
+      const logs = cnt.map((d) => getDay(days, d));
+      if (by.kind === 'habits') {
+        let done = 0;
+        let tot = 0;
+        cnt.forEach((d, i) => {
+          const hs = set.habits.filter((h) => !starts[h.id] || starts[h.id] <= d);
+          tot += hs.length;
+          done += hs.filter((h) => logs[i].h[h.id]).length;
+        });
+        const r = tot ? done / tot : 0;
+        lvl = dayLevel('habits', tot ? r : null);
+        text = `${done} of ${tot} habit ticks`;
+      } else if (by.kind === 'habit') {
+        const k = logs.filter((l) => l.h[by.id]).length;
+        lvl = k === 0 ? 0 : k <= 2 ? 2 : k <= 5 ? 3 : 4;
+        text = `done on ${k} of ${cnt.length} days`;
+      } else if (by.kind === 'energy') {
+        const e = logs.map((l) => l.en).filter((v) => v != null);
+        const avg = e.length ? e.reduce((a, b) => a + b, 0) / e.length : null;
+        lvl = dayLevel('energy', avg == null ? null : Math.round(avg));
+        text = avg == null ? 'energy not logged' : `average energy ${Math.round(avg * 10) / 10} of 10`;
+      } else {
+        const k = cnt.filter((d, i) => dayValue(set, logs[i], by, starts, d) >= 1).length;
+        lvl = k === 0 ? 0 : k === cnt.length ? 4 : k / cnt.length >= 0.5 ? 3 : 2;
+        text = `${by.kind === 'logged' ? 'something logged' : 'goal met'} on ${k} of ${cnt.length} days`;
+      }
+    } else if (state === 'p') text = 'nothing to count yet';
+    rows[m].push({ mon, state, lvl, text });
+  });
+  return rows;
+}
+
+// Empty days in the week before today (only since you started), oldest first.
+export function emptyDaysBefore(days, t = today()) {
+  const first = firstLoggedDay(days);
+  if (!first || first >= t) return [];
+  const out = [];
+  for (let i = 7; i >= 1; i--) {
+    const d = addDays(t, -i);
+    if (d >= first && !active(getDay(days, d))) out.push(d);
+  }
+  return out;
+}
+
+// Goal pace: share of the way from 1 January to the due date.
+export function goalPace(g, year, t = today()) {
+  const start = `${year}-01-01`;
+  const due = isValidIso(g.due) ? g.due : `${year}-12-31`;
+  return clamp(diffDays(start, t) / Math.max(1, diffDays(start, due)), 0, 1);
+}
+export function goalStatus(g, year, t = today()) {
+  const p = pct(g);
+  if (p >= 1) return 'Done';
+  if (isValidIso(g.due) && t > g.due) return 'Due date passed';
+  const pace = goalPace(g, year, t);
+  if (p >= pace - 0.05) return 'On pace';
+  if (p >= pace - 0.25) return 'A little behind an even pace';
+  return 'Behind an even pace';
 }

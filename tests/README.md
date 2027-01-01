@@ -24,6 +24,8 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 | `interact2.js` | Old `{set,days}` data opens and is split into per-year keys; Today trackers/energy/areas/calm/people (+undo); Week → Edit → Customise; check-ins; Goals |
 | `storage.js` | Per-year days keys, unchanged years not rewritten, unreadable settings or year → error screen, Try again, never overwritten |
 | `review.js` | December pop-up, snooze, year review, rollover to the next year (`node review.js <dir> free` for the free plan) |
+| `year.js` | Year view (Week \| Year): ways in (Today Day N, Week link, Goals link), 12 Monday-first month blocks, colours vs legend swatches, every Colour by option (legend/summary), day panel (‹ ›, never past today, Fill it in / Open this day), weeks view (53 unique weeks, 28 Dec in Jan, future disabled, Open this week → check-in title), year nav and December plan year, goals card status, empty states, free month view + paywall, dark mode |
+| `logging.js` | Typeable tracker numbers (7342 → 7,342, paste, clear → 0, clamp 150,000), reading ±5, − disabled at 0, chips while focused, Was X · Undo, water glass taps, Energy Low/High, Week fixes, catch-up line variants and past-day footer chain, Goals number fields unchanged |
 
 `tests/e2e/lib.js` holds the shared helpers (seed a signed-in preview account, read settings + all year keys, etc.).
 

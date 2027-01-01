@@ -70,3 +70,15 @@ Free for everyone. The planner (journal included) is encrypted on the phone befo
 - Preview mode keeps the "server" copy in `plumo.previewCloud.<uid>` so the flow can be tried.
 - Honest limit: Supabase sees the password at sign-in (as any password login does), so the
   encryption protects the stored data, not against someone running the sign-in server.
+
+## Your year in colour, and quicker logging (1 January 2027)
+
+A second team pass: user tests of the old build (4 personas), a design, a build, then QA and a re-test.
+
+- **Year view.** Week tab has a Week | Year switch. Year shows 12 Monday-first months (or Weeks: rows per month, a week belongs to the month of its Thursday). Colour by: all habits, one habit, energy, a daily target, or "anything logged". Tap a day: its details open under that row, with ‹ › and "Open this day →" / "Fill it in →". Tap a week: "Open this week →". Goals this year shows progress against an even pace. Ways in: Today's "Day N of 365" line, Week's "See 2027 at a glance →", Goals' "See your year in colour →". Free: this month only, in colour, plus a Premium teaser. Code: `src/screens/Year.js`; logic in `utils.js` (`yearModel`, `yearWeekModel`, `colourOptions`, `goalStatus`), colour ramp in `theme.js` (`ramp`).
+- **Logging.** Tracker numbers are typed straight in (7342 stays 7342; paste "7,342" works; capped at a sensible max). While the field is open: "Same as yesterday · X" and "Goal · N". After any change: "Was X · Undo" for 6 s. Water is a row of tappable glasses. Reading steps by 5. Energy says "Tap 1 to 10".
+- **Catching up.** If one of the last 3 days is empty, Today says so ("Sunday and Monday are empty · Fill them in →"), and on a past day the footer offers "Next empty: Tuesday →" then "Back to today →".
+- **Week fixes.** Day letters and dates above the habit circles, "n of m days" counts only days so far, streaks only on this week, check-in on an old week says "How was the week of 8 Feb?".
+- **No stored data changed shape**, so no migration was needed.
+- Re-test (same tasks, before → after): evening log 26 taps + exact steps impossible → 7 taps, exact; catch-up of 3 days 81 taps → 22; finding a day in February 115 taps → 1.
+- Tests: `tests/e2e/year.js`, `tests/e2e/logging.js`; unit checks for the year model in `tests/utils.test.mjs`.

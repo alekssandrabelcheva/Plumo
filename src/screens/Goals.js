@@ -181,7 +181,7 @@ function NewGoal() {
 
 export default function Goals() {
   const { set, updateSet } = useStore();
-  const { open } = useNav();
+  const { open, setTab, setWeekMode } = useNav();
   const { premium } = useBilling();
   // Example goals don't count towards the free limit.
   const atLimit = !premium && !set.sample && set.goals.length >= FREE.goals;
@@ -211,6 +211,7 @@ export default function Goals() {
           </Fold>
         )}
       </Card>
+      <LinkBtn title="See your year in colour →" onPress={() => { setWeekMode('year'); setTab('Week'); }} style={{ alignSelf: 'center' }} />
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 2 }}>

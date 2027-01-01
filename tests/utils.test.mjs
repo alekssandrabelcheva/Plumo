@@ -74,3 +74,38 @@ assert(!/\d{4}$/.test(U.fmtDay(`${ty}-03-02`))); assert(U.fmtDay(`${ty - 1}-03-0
   assert.equal(U.reviewDue(s, '2027-12-01'), false); assert.equal(U.reviewDue(s, '2027-12-15'), true);
   assert.equal(U.reviewDue({ year: 2027, reviews: { 2027: { done: true } } }, '2027-12-20'), false);
   ok('year review opens on 15 December of the plan year, not before'); }
+
+// ---------- Year at a glance, catch-up, goal pace ----------
+{ const set = U.migrate({ year: 2027, habits: [{ id: 'h1', name: 'A' }, { id: 'h2', name: 'B' }], goals: [] });
+  const days = {
+    '2027-03-01': { h: { h1: true, h2: true }, tr: { steps: 8000 }, en: 7 },
+    '2027-03-02': { h: { h1: true } , tr: { steps: 3000 } },
+    '2027-03-03': {},
+    '2027-03-05': { jr: 'hi' },
+  };
+  const t = '2027-03-06';
+  const m = U.yearModel(set, days, 2027, { kind: 'habits' }, t);
+  assert.equal(m.cells['2027-02-28'].state, 'b'); assert.equal(m.cells['2027-03-01'].lvl, 4); assert.equal(m.cells['2027-03-02'].lvl, 3);
+  assert.equal(m.cells['2027-03-03'].lvl, 0); assert.equal(m.cells['2027-03-06'].state, 't'); assert.equal(m.cells['2027-03-07'].state, 'f');
+  assert.equal(m.full, 1); assert.equal(m.some, 1); assert.equal(m.counted, 5); assert.match(m.summary, /^All habits done on 1 day, some on 1\. Since you started on 1 Mar/);
+  const s = U.yearModel(set, days, 2027, { kind: 'tracker', id: 'steps' }, t);
+  assert.equal(s.cells['2027-03-01'].lvl, 4); assert.equal(s.cells['2027-03-02'].lvl, 1); assert.match(s.summary, /Steps goal met on 1 day · 11,000 steps this year\./);
+  const e = U.yearModel(set, days, 2027, { kind: 'energy' }, t); assert.equal(e.cells['2027-03-01'].lvl, 3);
+  // a habit starts on its first tick: h2 ticked only on 1 Mar, so it counts from then on
+  assert.equal(U.habitStarts(days).h2, '2027-03-01');
+  // weeks: each week once, in the month of its Thursday; 28 Dec 2026 week sits in January
+  const rows = U.yearWeekModel(set, days, 2027, { kind: 'habits' }, t);
+  assert.equal(rows.flat().length, U.yearWeeks(2027).length); assert.equal(rows[0][0].mon, '2026-12-28');
+  assert(rows.every((r) => r.length <= 5)); assert.equal(rows.flat().find((w) => w.mon === '2027-03-08').state, 'f');
+  assert.deepEqual(U.emptyDaysBefore(days, t), ['2027-03-03', '2027-03-04']);
+  assert.deepEqual(U.emptyDaysBefore({}, t), []);
+  ok('year model: states, levels, summaries, weeks by Thursday, empty days to fill in'); }
+{ const g = { cur: 5, target: 10, due: '2027-12-31' };
+  assert.equal(U.goalStatus(g, 2027, '2027-07-01'), 'On pace'); assert.equal(U.goalStatus({ ...g, cur: 1 }, 2027, '2027-07-01'), 'Behind an even pace');
+  assert.equal(U.goalStatus({ ...g, cur: 10 }, 2027, '2027-07-01'), 'Done'); assert.equal(U.goalStatus({ ...g, due: '2027-06-01' }, 2027, '2027-07-01'), 'Due date passed');
+  ok('goal pace and status'); }
+{ const set = U.migrate({ year: 2027, habits: [{ id: 'h1', name: 'A' }] });
+  const days = { '2027-03-01': { h: { h1: true } } };
+  const ws = U.weekStats(set, { ...days }, '2027-03-01');
+  assert.equal(set.trackers.find((x) => x.id === 'steps').max, 150000); assert.equal(set.trackers.find((x) => x.id === 'reading').step, 5);
+  ok('trackers get max and reading steps of 5 from migrate'); }

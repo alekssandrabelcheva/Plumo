@@ -28,7 +28,10 @@ run('acct', async () => {
 
   // Free limits
   await p.getByRole('tab', { name: 'Week' }).click();
-  assert(await p.getByText('Week analysis').isVisible()); assert(await p.getByText('Every week of your year at a glance.').isVisible());
+  assert(await p.getByText('Week analysis').isVisible()); assert.equal(await p.getByText('Every week of your year at a glance.').count(), 0, 'old year lock gone');
+  await p.getByRole('tablist', { name: 'Show a week or the whole year' }).getByRole('tab', { name: 'Whole year' }).click();
+  await p.getByText('See every day and week of your year in colour, by habit, energy or steps.').waitFor();
+  await p.getByRole('tablist', { name: 'Show a week or the whole year' }).getByRole('tab', { name: 'One week' }).click(); await p.getByText('Week analysis').waitFor();
   await p.getByRole('button', { name: EDIT }).click(); await p.getByText('Edit your plan', { exact: true }).waitFor();
   await p.getByText('The free plan has room for 3 habits. Remove one, or go Premium for more.').waitFor();
   assert(await has(p, '3 of 3 on the free plan.'));

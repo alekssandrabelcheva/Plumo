@@ -24,7 +24,7 @@ run('customise', async () => {
   assert(await bottom(p, 'Save changes').isVisible());
   await p.getByText('Cancel', { exact: true }).click(); await p.getByText('Leave without saving your changes?').waitFor();
   await p.getByRole('button', { name: 'Discard' }).click(); await p.getByText('Make 2027 yours').waitFor();
-  assert(await has(p, 'Energy')); assert(await has(p, '0 of 6 glasses · 0 of 1.5 L'));
+  assert(await has(p, 'Energy')); assert(await has(p, 'of 6 glasses · 0 of 1.5 L'));
   let s = await set(); assert.equal(s.today.energy, true); assert.equal(s.trackers[0].goal, 6);
   console.log('✓ change → Cancel → Discard: Today unchanged');
 
@@ -38,7 +38,7 @@ run('customise', async () => {
   await bottom(p, 'Save changes').click();
   await p.getByText('Today page updated').waitFor(); await p.getByText('Make 2027 yours').waitFor();
   assert(!(await has(p, 'Energy'))); assert(await has(p, 'People I love')); assert(await has(p, 'Life areas'));
-  assert(!(await has(p, 'Steps'))); assert(await has(p, '0 of 8 glasses · 0 of 2 L')); assert(await has(p, '0 of 30 pages'));
+  assert(!(await has(p, 'Steps'))); assert(await has(p, 'of 8 glasses · 0 of 2 L')); assert(await has(p, 'of 30 pages'));
   assert(await p.getByRole('radio', { name: 'Career 3 of 5' }).isVisible());
   s = await set();
   assert.deepEqual(s.today, { one: true, energy: false, areas: true, calm: false, people: true });

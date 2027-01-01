@@ -71,7 +71,7 @@ async function done(b, errs) {
 function run(name, fn) {
   fn().catch(async (e) => {
     if (current) await current.screenshot({ path: `${SHOTS}/${name}-fail.png`, fullPage: true }).catch(() => {});
-    console.error('FAIL', name, e.message.split('\n').slice(0, 3).join(' | '));
+    console.error('FAIL', name, e.message.split('\n').slice(0, 3).join(' | '), e.actual !== undefined ? `(actual ${JSON.stringify(e.actual)}, expected ${JSON.stringify(e.expected)}) ${(e.stack || '').split('\n').find((l) => l.includes('tests/e2e/') && !l.includes('lib.js')) || ''}` : '');
     if (process.env.DEBUG) console.error(e.stack);
     process.exit(1);
   });

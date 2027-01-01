@@ -299,6 +299,11 @@ export function NavProvider({ children }) {
   const [week, setWeek] = useState(monday());
   const [journalDay, setJournalDay] = useState(today());
   const [coach, setCoach] = useState('goals');
+  // The year view on the Week tab (session only, not saved).
+  const [weekMode, setWeekMode] = useState('week');
+  const [yearBy, setYearBy] = useState({ kind: 'habits' });
+  const [yearView, setYearView] = useState('days');
+  const [yearShown, setYearShown] = useState(null);
   const stack = useRef([]);
   const [paywallReason, setPaywallReason] = useState('');
   const [welcomeAgain, setWelcomeAgain] = useState(false);
@@ -340,8 +345,8 @@ export function NavProvider({ children }) {
   }, [open]);
   const back = useCallback(() => setTab(stack.current.pop() || 'Today'), []);
   const value = useMemo(
-    () => ({ tab, setTab: switchTab, open, back, openPaywall, paywallReason, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, setPromptSeen, day, setDay, week, setWeek, journalDay, setJournalDay, coach, setCoach }),
-    [tab, switchTab, open, back, openPaywall, paywallReason, welcomeAgain, welcomeNewYear, promptSeen, day, week, journalDay, coach]
+    () => ({ tab, setTab: switchTab, open, back, openPaywall, paywallReason, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, setPromptSeen, day, setDay, week, setWeek, journalDay, setJournalDay, coach, setCoach, weekMode, setWeekMode, yearBy, setYearBy, yearView, setYearView, yearShown, setYearShown }),
+    [tab, switchTab, open, back, openPaywall, paywallReason, welcomeAgain, welcomeNewYear, promptSeen, day, week, journalDay, coach, weekMode, yearBy, yearView, yearShown]
   );
   return <NavCtx.Provider value={value}>{children}</NavCtx.Provider>;
 }

@@ -48,6 +48,13 @@ function hex(h) {
   return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16));
 }
 
+// Five colour levels for the year view, from empty (the track colour) to strongest.
+export function ramp(th, base = th.rose) {
+  return th.dark
+    ? [th.track, mix(th.track, base, 0.4), mix(th.track, base, 0.75), base, mix(base, th.ink, 0.65)]
+    : [th.track, mix(th.track, base, 0.5), base, mix(base, '#000000', 0.2), mix(base, '#000000', 0.4)];
+}
+
 // Linear blend of two hex colours: t = 0 → a, t = 1 → b.
 export function mix(a, b, t) {
   const x = hex(a);

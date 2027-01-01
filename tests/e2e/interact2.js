@@ -48,7 +48,8 @@ run('interact2', async () => {
   s = await data(p, 'local-t'); const d = s.days[k];
   assert.equal(d.tr.water, 3); assert.equal(d.tr.steps, 1000); assert.equal(d.en, 6); assert.equal(d.ar.a5, 2); assert(d.h.h1); assert(d.calm.c1);
   assert.equal(s.set.people[0].last, k); assert.deepEqual(s.yearKeys, [`plumo.days.local-t.${k.slice(0, 4)}`]);
-  assert(await p.getByText('3 of 6 glasses · 0.75 of 1.5 L').isVisible());
+  assert(await p.getByText('of 6 glasses · 0.75 of 1.5 L').isVisible()); assert.equal(await p.getByLabel('Water, in glasses').inputValue(), '3');
+  assert.equal(await p.getByLabel('Steps, in steps').inputValue(), '1,000');
   assert(await p.getByText('1 day in a row').isVisible());
   // People: tap again to undo a mistaken tap.
   await p.getByLabel('Reached out to Mum. Tap to undo').click(); await p.getByText('Reached out', { exact: true }).waitFor();
@@ -68,9 +69,9 @@ run('interact2', async () => {
   await p.getByText('Stretch', { exact: true }).first().waitFor();
   await p.getByText('Good', { exact: true }).click();
   await p.getByRole('button', { name: /^Previous (day|week)$/ }).click(); // label bug: Week's DateNav says "day"
-  await p.getByText('This week', { exact: true }).waitFor(); await p.waitForTimeout(300); await p.getByText('Okay', { exact: true }).click();
+  await p.getByText('Back to this week', { exact: true }).waitFor(); await p.waitForTimeout(300); await p.getByText('Okay', { exact: true }).click();
   await p.getByText(/Your mood went up from Okay to Good/).waitFor(); console.log('✓ Week: Edit → add habit, Customise → water goal, Close goes back to Week; check-ins, insights');
-  await p.getByText('This week', { exact: true }).click();
+  await p.getByText('Back to this week', { exact: true }).click();
   await p.getByText(/Talk it through/).click(); await p.getByText(/^Coaches (need their server|are on their way)$/).waitFor(); assert.equal(await p.getByRole('tab').count(), 0); console.log('✓ Week coach link opens Coach (no tab row)');
   await p.getByText('Close', { exact: true }).click(); await p.getByText('How was your week?').waitFor();
 

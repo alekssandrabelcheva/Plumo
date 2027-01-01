@@ -51,7 +51,7 @@ run('today', async () => {
   await next.click({ force: true }); await p.waitForTimeout(200);
   assert(await p.getByText(/^Today · /).isVisible());
   await p.getByRole('button', { name: 'Previous day' }).click();
-  await p.getByText('Back to today').waitFor(); assert.equal(await next.isDisabled(), false);
+  await p.getByText('Back to today', { exact: true }).waitFor(); assert(await p.getByText('Back to today →', { exact: true }).isVisible()); assert.equal(await next.isDisabled(), false);
   assert.equal(await p.getByText(/in a row/).count(), 0, 'no streak line on other days');
   assert(await p.getByText('What mattered most that day.').isVisible());
   await next.click(); await p.getByText(/^Today · /).waitFor(); assert.equal(await next.isDisabled(), true);

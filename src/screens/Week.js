@@ -1,65 +1,43 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { areaColor, areaColorOf, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
-import { Bars, Card, DateNav, Dot, Input, LinkBtn, Locked, MedalRow, Ring, Row, Screen, T } from '../components';
+import { Bars, Card, DateNav, Dot, Input, LinkBtn, Locked, MedalRow, Ring, Row, Screen, Seg, T } from '../components';
+import YearView from './Year';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import {
-  addDays, checkinInsights, DAY_LETTER, DAY_SHORT, fmtShort, fmtWeek, getDay, monday, MOODS, mood, nid, rate, streak,
-  thousands, today, weekDates, weekMedals, weekStats, yearWeeks,
+  addDays, checkinInsights, DAY_LETTER, DAY_SHORT, fmtDay, fmtShort, fmtWeek, getDay, monday, MOODS, mood, nid, parse, rate, streak,
+  thousands, today, weekDates, weekMedals, weekStats,
 } from '../utils';
-
-function YearGrid() {
-  const th = useTheme();
-  const { set, days } = useStore();
-  const { week, setWeek } = useNav();
-  const [w, setW] = useState(0);
-  const thisMon = monday();
-  const gap = 3;
-  const cols = Math.max(7, Math.floor((w + gap) / (18 + gap)));
-  const size = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
-  return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
-      {size > 0 &&
-        yearWeeks(set.year).map((m, i) => {
-          const future = m > thisMon;
-          const r = future ? 0 : rate(weekStats(set, days, m));
-          return (
-            <Pressable
-              key={m}
-              accessibilityLabel={`Week ${i + 1}, ${fmtShort(m)}`}
-              onPress={() => setWeek(m)}
-              style={{
-                width: size,
-                height: size,
-                borderRadius: 3,
-                backgroundColor: mix(th.cell, th.rose, 0.15 + 0.85 * r),
-                opacity: future ? 0.45 : 1,
-                borderWidth: m === week ? 1.5 : 0,
-                borderColor: th.ink,
-              }}
-            />
-          );
-        })}
-    </View>
-  );
-}
 
 function HabitWeek({ dates }) {
   const th = useTheme();
   const { set, days, updateDay } = useStore();
   const t = today();
   if (!set.habits.length) return <T v="empty">No habits yet.</T>;
-  return set.habits.map((h) => {
+  const thisWeek = dates[0] === monday();
+  const countedDays = dates.filter((d) => d < t || (d === t && set.habits.some((h) => getDay(days, d).h[h.id]))).length;
+  const header = (
+    <Row style={{ justifyContent: 'space-between' }} gap={0} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      {dates.map((d, i) => (
+        <View key={d} style={{ width: 40, alignItems: 'center' }}>
+          <Text style={{ fontFamily: d === t ? F.sansMed : F.sans, fontSize: 11, color: d === t ? th.ink : th.mute }}>{DAY_LETTER[i]}</Text>
+          <Text style={{ fontFamily: d === t ? F.sansMed : F.sans, fontSize: 11, color: d === t ? th.ink : th.mute }}>{parse(d).getDate()}</Text>
+        </View>
+      ))}
+    </Row>
+  );
+  return [<View key="head">{header}</View>, ...set.habits.map((h) => {
     const col = areaColorOf(set, h.area, th);
     const n = dates.filter((d) => getDay(days, d).h[h.id]).length;
+    const run = thisWeek ? streak(days, h.id) : 0;
     return (
       <View key={h.id} style={{ gap: 4 }}>
         <Row>
           <T style={{ flex: 1 }} numberOfLines={1}>{h.name}</T>
-          <T v="small">{n}/7{streak(days, h.id) > 1 ? ` · ${streak(days, h.id)} days in a row` : ''}</T>
+          <T v="small">{n} of {thisWeek ? countedDays : 7} days{run > 1 ? ` · ${run} days in a row` : ''}</T>
         </Row>
         <Row style={{ justifyContent: 'space-between' }} gap={0}>
           {dates.map((d, i) => {
@@ -71,7 +49,7 @@ function HabitWeek({ dates }) {
                 disabled={future}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on, disabled: future }}
-                accessibilityLabel={`${h.name}, ${d}`}
+                accessibilityLabel={`${h.name}, ${fmtDay(d)}`}
                 onPress={() =>
                   updateDay(d, (x) => {
                     if (x.h[h.id]) delete x.h[h.id];
@@ -92,7 +70,6 @@ function HabitWeek({ dates }) {
                     justifyContent: 'center',
                   }}
                 >
-                  {!on ? <Text style={{ fontFamily: F.sans, fontSize: 10, color: th.mute }}>{DAY_LETTER[i]}</Text> : null}
                 </View>
               </Pressable>
             );
@@ -100,7 +77,7 @@ function HabitWeek({ dates }) {
         </Row>
       </View>
     );
-  });
+  })];
 }
 
 function AreaChart({ set, logs }) {
@@ -181,7 +158,7 @@ function Checkin({ mon }) {
   const { premium } = useBilling();
   return (
     <Card>
-      <T v="h3">How was your week?</T>
+      <T v="h3">{mon === monday() ? 'How was your week?' : `How was the week of ${fmtShort(mon)}?`}</T>
       {locked ? (
         <T v="empty">This week hasn't happened yet.</T>
       ) : (
@@ -222,8 +199,34 @@ function Checkin({ mon }) {
 export default function Week() {
   const { set, days } = useStore();
   const { premium } = useBilling();
-  const { week, setWeek, open } = useNav();
+  const { week, setWeek, open, weekMode, setWeekMode } = useNav();
   const thisMon = monday();
+  const scrollRef = useRef(null);
+  // Switching Week/Year or opening a week from the year view starts at the top.
+  useEffect(() => {
+    if (scrollRef.current && scrollRef.current.scrollTo) scrollRef.current.scrollTo({ y: 0, animated: false });
+  }, [weekMode, week]);
+  // A week that hasn't started can't be shown (only reachable from an old state).
+  useEffect(() => {
+    if (week > thisMon) setWeek(thisMon);
+  }, [week, thisMon]);
+  const modeSwitch = (
+    <Seg
+      label="Show a week or the whole year"
+      options={[{ value: 'week', label: 'Week', a11y: 'One week' }, { value: 'year', label: 'Year', a11y: 'Whole year' }]}
+      value={weekMode}
+      onChange={setWeekMode}
+      style={{ marginBottom: 8 }}
+    />
+  );
+  if (weekMode === 'year') {
+    return (
+      <Screen scrollRef={scrollRef}>
+        {modeSwitch}
+        <YearView />
+      </Screen>
+    );
+  }
   const dates = weekDates(week);
   const logs = dates.map((d) => getDay(days, d));
   const ws = weekStats(set, days, week);
@@ -231,13 +234,14 @@ export default function Week() {
   const avg = ens.length ? ens.reduce((a, b) => a + b, 0) / ens.length : 0;
 
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
+      {modeSwitch}
       <DateNav
         label={fmtWeek(week)}
         onPrev={() => setWeek(addDays(week, -7))}
         unit="week"
         onNext={week < monday() ? () => setWeek(addDays(week, 7)) : null}
-        backLabel="This week"
+        backLabel="Back to this week"
         onBack={week === thisMon ? null : () => setWeek(thisMon)}
       />
 
@@ -247,7 +251,11 @@ export default function Week() {
           <View style={{ flex: 1, gap: 2 }}>
             <T v="h3">{mood(rate(ws))}</T>
             <T v="small">
-              {ws.total ? `${ws.done} of ${ws.total} habits ticked` : 'No habits to tick yet'}{ws.best >= 0 ? ` · best day ${DAY_SHORT[ws.best]}` : ''}
+              {!set.habits.length
+                ? 'No habits to tick yet'
+                : ws.total
+                  ? `${ws.done} of ${ws.total} ticks${week === thisMon ? ' so far' : ''}`
+                  : week === thisMon ? 'Nothing ticked yet this week' : 'This week hasn’t started yet'}{ws.best >= 0 ? ` · best day ${DAY_SHORT[ws.best]}` : ''}
             </T>
           </View>
         </Row>
@@ -293,10 +301,7 @@ export default function Week() {
 
       <Checkin mon={week} />
 
-      <Card>
-        <T v="h3">{set.year} in weeks</T>
-        {premium ? <YearGrid /> : <Locked text="Every week of your year at a glance." reason="See your whole year, week by week." />}
-      </Card>
+      <LinkBtn title={`See ${today().slice(0, 4)} at a glance →`} onPress={() => setWeekMode('year')} style={{ alignSelf: 'center' }} />
 
     </Screen>
   );

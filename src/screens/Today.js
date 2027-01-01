@@ -1,10 +1,10 @@
-import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import { areaColor, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { BackupNudge } from './Backup';
-import { AreaDot, Btn, Card, DateNav, Input, LinkBtn, ProgressBar, Row, Screen, T, Tick } from '../components';
-import { activeTrackers, activityStreak, addDays, daysSince, fmtDay, getDay, isDue, overdue, thousands, today, yearInfo } from '../utils';
+import { AreaDot, Btn, Card, Chip, DateNav, Input, LinkBtn, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
+import { activeTrackers, activityStreak, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, isDue, overdue, thousands, today, weekdayName, yearInfo } from '../utils';
 
 function Section({ title, right, children }) {
   return (
@@ -21,7 +21,7 @@ function Section({ title, right, children }) {
 function Year() {
   const th = useTheme();
   const { set } = useStore();
-  const { setWelcomeNewYear } = useNav();
+  const { setWelcomeNewYear, setTab, setWeekMode } = useNav();
   const y = yearInfo(set.year);
   const word = set.word.trim();
   return (
@@ -35,10 +35,17 @@ function Year() {
           `Make ${set.year} yours`
         )}
       </Text>
-      <T v="small">
-        {y.before ? `${y.until} ${y.until === 1 ? 'day' : 'days'} until ${set.year}` : `Day ${y.dayN} of ${y.len} · ${Math.round(y.behind * 100)}% behind you`}
-      </T>
-      <ProgressBar value={y.behind} height={2} />
+      <Pressable
+        onPress={() => { setWeekMode('year'); setTab('Week'); }}
+        accessibilityRole="button"
+        accessibilityLabel={`${y.before ? `${y.until} days until ${set.year}` : `Day ${y.dayN} of ${y.len}`}. See your year at a glance`}
+        style={({ pressed }) => [{ gap: 8 }, pressed && { opacity: 0.6 }]}
+      >
+        <T v="small">
+          {y.before ? `${y.until} ${y.until === 1 ? 'day' : 'days'} until ${set.year}` : `Day ${y.dayN} of ${y.len} · ${Math.round(y.behind * 100)}% behind you`}
+        </T>
+        <ProgressBar value={y.behind} height={2} />
+      </Pressable>
       {today() > `${set.year}-12-31` ? (
         <Row gap={6} style={{ flexWrap: 'wrap' }}>
           <T v="small">{set.year} is done.</T>
@@ -49,52 +56,128 @@ function Year() {
   );
 }
 
-// A row of glasses as thin segments: minimal stand-in for the glass drawing.
-function Segments({ n, of }) {
+// Glasses as segments you can tap: tap the 5th for 5 glasses, tap the last full one again for one fewer.
+function Segments({ n, of, onSet }) {
   const th = useTheme();
   const total = Math.max(of, n);
   return (
-    <View style={{ flexDirection: 'row', gap: 4 }}>
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel="Glasses of water"
+      accessibilityValue={{ min: 0, max: total, now: n, text: `${n} of ${of} glasses` }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => onSet(Math.max(0, n + (e.nativeEvent.actionName === 'increment' ? 1 : -1)))}
+      style={{ flexDirection: 'row', gap: 4 }}
+    >
       {Array.from({ length: total }, (_, i) => (
-        <View key={i} style={{ flex: 1, height: 18, borderRadius: 3, backgroundColor: i < n ? (th.dark ? '#8fb3c4' : '#a7c4d1') : th.cell }} />
+        <Pressable
+          key={i}
+          accessible={false}
+          onPress={() => onSet(n === i + 1 ? i : i + 1)}
+          hitSlop={{ top: 6, bottom: 6 }}
+          style={{ flex: 1, height: 32, justifyContent: 'center' }}
+        >
+          <View style={{ height: 14, borderRadius: 3, backgroundColor: i < n ? (th.dark ? '#8fb3c4' : '#a7c4d1') : th.track }} />
+        </Pressable>
       ))}
     </View>
   );
 }
 
-function Tracker({ t, count, add }) {
+// A daily target: − [number] +. Tap the number to type it; while typing, "Same as yesterday"
+// and "Goal" fill it in one tap. Typing over a number offers Undo for a few seconds.
+function Tracker({ t, count, onSet, yesterday }) {
   const th = useTheme();
   const water = t.id === 'water';
-  const litres = (n) => String(Math.round(n * (t.litresPer || 0) * 100) / 100);
-  const btn = (label, d, a11y) => (
+  const max = t.max || 1e6;
+  const [editing, setEditing] = useState(false);
+  const [was, setWas] = useState(null);
+  const atFocus = useRef(0);
+  const chipAt = useRef(0);
+  const hideT = useRef(null);
+  const wasT = useRef(null);
+  useEffect(() => () => { clearTimeout(hideT.current); clearTimeout(wasT.current); }, []);
+  const litres = (n) => thousands(Math.round(n * (t.litresPer || 0) * 100) / 100);
+  const name = t.name.toLowerCase();
+  const put = (v) => onSet(Math.min(max, Math.max(0, Math.round(v))));
+  const offerUndo = (prev, next) => {
+    clearTimeout(wasT.current);
+    if (prev > 0 && prev !== next) {
+      setWas(prev);
+      wasT.current = setTimeout(() => setWas(null), 6000);
+    } else setWas(null);
+  };
+  const typed = (v) => {
+    if (Date.now() - chipAt.current < 800) return; // a quick button was just used
+    put(v);
+    offerUndo(atFocus.current, v);
+  };
+  const quick = (v) => {
+    chipAt.current = Date.now();
+    put(v);
+    offerUndo(count, v);
+    setEditing(false);
+    Keyboard.dismiss();
+  };
+  const btn = (label, d, a11y, disabled) => (
     <Pressable
-      onPress={() => add(d)}
+      onPress={() => { put(count + d); setWas(null); }}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={a11y}
+      accessibilityState={{ disabled }}
       hitSlop={4}
-      style={({ pressed }) => [{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.4 }]}
+      style={({ pressed }) => [{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.4 }]}
     >
-      <Text style={{ fontSize: 22, color: th.mute, fontFamily: F.sans }}>{label}</Text>
+      <Text style={{ fontSize: 22, color: disabled ? th.line : th.mute, fontFamily: F.sans }}>{label}</Text>
     </Pressable>
   );
+  const met = count >= t.goal;
+  const sub = water
+    ? `of ${t.goal} glasses · ${litres(count)} of ${litres(t.goal)} L`
+    : `of ${thousands(t.goal)} ${t.unit}`;
+  const extra = met ? ' · Goal met' : t.id === 'steps' && count > 0 ? ` · ${Math.floor((count / t.goal) * 100)}%` : '';
+  const showYesterday = yesterday > 0 && yesterday !== count;
   return (
-    <View style={{ gap: 8 }}>
-      <Row style={{ justifyContent: 'space-between' }}>
+    <View style={{ gap: 6 }}>
+      <Row gap={4}>
         <View style={{ flex: 1 }}>
           <T v="med">{t.name}</T>
-          <T v="small">
-            {water
-              ? `${count} of ${t.goal} glasses · ${litres(count)} of ${litres(t.goal)} L`
-              : `${thousands(count)} of ${thousands(t.goal)} ${t.unit}`}
-            {count >= t.goal ? '  ·  Goal met' : ''}
-          </T>
+          {was != null ? (
+            <Row gap={8}>
+              <T v="small">Was {thousands(was)}</T>
+              <LinkBtn title="Undo" onPress={() => { put(was); setWas(null); }} style={{ minHeight: 28 }} label={`Undo, back to ${thousands(was)}`} />
+            </Row>
+          ) : (
+            <T v="small">{sub}{extra}</T>
+          )}
         </View>
-        {btn('−', -t.step, `Less ${t.name.toLowerCase()}`)}
-        {btn('+', t.step, `More ${t.name.toLowerCase()}`)}
+        {btn('−', -t.step, `Less ${name}`, count <= 0)}
+        <NumberField
+          integer
+          live={false}
+          format={thousands}
+          max={max}
+          value={count}
+          onChange={typed}
+          onFocus={() => { atFocus.current = count; clearTimeout(hideT.current); setEditing(true); }}
+          onBlur={() => { hideT.current = setTimeout(() => setEditing(false), 200); }}
+          accessibilityLabel={`${t.name}, in ${t.unit}`}
+          accessibilityHint="Type an exact number"
+          style={{ width: 80, minWidth: 0, fontFamily: F.sansMed, fontSize: 16, paddingHorizontal: 2 }}
+        />
+        {btn('+', t.step, `More ${name}`)}
       </Row>
-      {water ? <Segments n={count} of={t.goal} /> : <ProgressBar value={count / t.goal} />}
+      {editing && (showYesterday || count !== t.goal) ? (
+        <Row gap={8} style={{ flexWrap: 'wrap' }}>
+          {showYesterday ? <Chip label={`Same as yesterday · ${thousands(yesterday)}`} onPress={() => quick(yesterday)} /> : null}
+          {count !== t.goal ? <Chip label={`Goal · ${thousands(t.goal)}`} onPress={() => quick(t.goal)} /> : null}
+        </Row>
+      ) : null}
+      {water ? <Segments n={count} of={t.goal} onSet={(v) => { put(v); setWas(null); }} /> : <ProgressBar value={count / t.goal} />}
       {water ? (
-        <Pressable onPress={() => add(t.big)} hitSlop={6} accessibilityRole="button" style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
+        <Pressable onPress={() => put(count + t.big)} hitSlop={6} accessibilityRole="button" style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
           <Text style={{ fontFamily: F.sansMed, fontSize: 13, color: th.deep }}>+ {t.bigLabel}</Text>
         </Pressable>
       ) : null}
@@ -194,29 +277,51 @@ export default function Today() {
   const isToday = day === t;
   const st = activityStreak(days);
   const upd = (fn) => updateDay(day, fn);
-  const addTr = (id, n) =>
+  const setTr = (id, v) =>
     upd((d) => {
-      d.tr[id] = Math.max(0, (d.tr[id] || 0) + n);
+      d.tr[id] = Math.max(0, v);
     });
+  const before = getDay(days, addDays(day, -1));
+  const empties = emptyDaysBefore(days, t);
+  const nextEmpty = empties.find((d) => d > day);
+  const scrollRef = useRef(null);
+  // A new day starts at the top, so catching up never means scrolling back up.
+  useEffect(() => {
+    if (scrollRef.current && scrollRef.current.scrollTo) scrollRef.current.scrollTo({ y: 0, animated: false });
+  }, [day]);
+  const names = (ds) => {
+    const w = ds.length === 1 && ds[0] === addDays(t, -1) ? ['Yesterday'] : ds.map(weekdayName);
+    return w.length === 1 ? w[0] : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`;
+  };
   const trackers = activeTrackers(set);
   const showAreas = set.today.areas && set.areasOn !== false;
 
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
       {isToday ? <Year /> : null}
       <DateNav
-        label={isToday ? `Today · ${fmtDay(day)}` : fmtDay(day)}
+        label={isToday ? `Today · ${fmtDay(day)}` : day === addDays(t, -1) ? `Yesterday · ${fmtDay(day)}` : fmtDay(day)}
         onPrev={() => setDay(addDays(day, -1))}
         onNext={day < t ? () => setDay(addDays(day, 1)) : null}
         backLabel="Back to today"
         onBack={isToday ? null : () => setDay(t)}
       />
-      {isToday && st > 0 ? (
+      {/* Only while a gap is recent (the last 3 days); otherwise the streak line is back. */}
+      {isToday && empties.length && empties[empties.length - 1] >= addDays(t, -3) ? (
+        <LinkBtn
+          title={
+            empties.length >= 4
+              ? `${empties.length} of the last 7 days are empty · Fill them in →`
+              : `${names(empties)} ${empties.length === 1 ? 'is' : 'are'} empty · ${empties.length === 1 ? 'Fill it in' : 'Fill them in'} →`
+          }
+          onPress={() => setDay(empties[0])}
+          style={{ alignSelf: 'center', minHeight: 36, marginBottom: 6 }}
+        />
+      ) : isToday && st > 0 ? (
         <T v="small" style={{ textAlign: 'center', marginBottom: 6 }}>
           {st} {st === 1 ? 'day' : 'days'} in a row
         </T>
       ) : null}
-      {isToday ? <BackupNudge /> : null}
 
       <Section title="Habits" right={<T v="small">{set.habits.filter((h) => log.h[h.id]).length} of {set.habits.length}</T>}>
         {set.habits.length === 0 ? (
@@ -246,13 +351,15 @@ export default function Today() {
         <Card>
           <T v="h3">Daily targets</T>
           {trackers.map((tr) => (
-            <Tracker key={tr.id} t={tr} count={log.tr[tr.id] || 0} add={(n) => addTr(tr.id, n)} />
+            <Tracker key={`${tr.id}-${day}`} t={tr} count={log.tr[tr.id] || 0} yesterday={before.tr[tr.id] || 0} onSet={(v) => setTr(tr.id, v)} />
           ))}
         </Card>
       ) : null}
 
+      {isToday ? <BackupNudge /> : null}
+
       {set.today.energy ? (
-        <Section title="Energy" right={<T v="small">{log.en ? `${log.en} of 10` : ''}</T>}>
+        <Section title="Energy" right={<T v="small">{log.en ? `${log.en} of 10` : 'Tap 1 to 10'}</T>}>
           <View
             accessible
             accessibilityRole="adjustable"
@@ -275,11 +382,15 @@ export default function Today() {
                   onPress={() => upd((d) => { d.en = d.en === n ? null : n; })}
                   style={{ flex: 1, height: 44, justifyContent: 'center' }}
                 >
-                  <View style={{ height: 8, borderRadius: 4, backgroundColor: on ? th.rose : th.cell }} />
+                  <View style={{ height: 8, borderRadius: 4, backgroundColor: on ? th.rose : th.track }} />
                 </Pressable>
               );
             })}
           </View>
+          <Row style={{ justifyContent: 'space-between', marginTop: -6 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <T v="small">Low</T>
+            <T v="small">High</T>
+          </Row>
         </Section>
       ) : null}
 
@@ -335,6 +446,17 @@ export default function Today() {
             onChangeText={(v) => upd((d) => { d.top[0].t = v; })}
           />
         </Section>
+      ) : null}
+
+      {!isToday ? (
+        <Row style={{ justifyContent: 'space-between', paddingTop: 6 }}>
+          <LinkBtn title={`‹ ${weekdayName(addDays(day, -1))}`} label={`Previous day, ${fmtDay(addDays(day, -1))}`} onPress={() => setDay(addDays(day, -1))} />
+          {nextEmpty ? (
+            <LinkBtn title={`Next empty: ${weekdayName(nextEmpty)} →`} onPress={() => setDay(nextEmpty)} />
+          ) : (
+            <LinkBtn title="Back to today →" onPress={() => setDay(t)} />
+          )}
+        </Row>
       ) : null}
 
       <Btn kind="ghost" title="Customise Today" onPress={() => open('Customise')} style={{ alignSelf: 'center', marginTop: 8 }} />
