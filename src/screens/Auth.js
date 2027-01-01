@@ -11,7 +11,7 @@ import { Btn, Input, LinkBtn, T } from '../components';
 export default function Auth() {
   const th = useTheme();
   const insets = useSafeAreaInsets();
-  const { signUp, signIn, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, mode } = useAuth();
+  const { signUp, signIn, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, mode, notice, setNotice } = useAuth();
   const [view, setView] = useState('signup'); // signup | signin | reset | confirm (code after sign-up) | newpass (code and new password)
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -61,6 +61,7 @@ export default function Auth() {
   const submit = async () => {
     if (busy) return;
     setBusy(true);
+    setNotice('');
     setErr('');
     setInfo('');
     try {
@@ -109,6 +110,7 @@ export default function Auth() {
           A quiet place for a big year.
         </Text>
 
+        {notice ? <T accessibilityLiveRegion="polite" style={{ marginBottom: 14 }}>{notice}</T> : null}
         <T v="h3">{title}</T>
         {view === 'signup' ? (
           <Input placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" autoComplete="name" returnKeyType="next"

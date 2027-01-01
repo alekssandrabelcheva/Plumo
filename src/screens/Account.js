@@ -115,7 +115,7 @@ export default function Account() {
           style={{ alignSelf: 'flex-start' }}
         />
         <T v="small">
-          Deleting your account removes your name, email and sign-in, your backup, and this account’s planner on this phone, for good.
+          Deleting your account removes your name, email and sign-in, your backup, and this account’s planner on this phone, for good. Other phones remove it the next time Plumo opens there with a connection.
           {premium ? ' It doesn’t cancel your subscription: cancel that in your store account first.' : ''}
         </T>
         <ConfirmLink

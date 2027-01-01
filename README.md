@@ -83,15 +83,20 @@ Set in `src/config.js`:
 
 1. Create a project at supabase.com. Under Authentication → Providers, keep Email and "Confirm email" on. Under
    Authentication → Emails, paste `supabase/email-templates/confirm-signup.html` and `reset-password.html`: the app
-   asks for a code, so the emails must contain `{{ .Token }}`. Supabase's own email sender is only for trying things
-   out; set up your own SMTP sender there before launch.
-2. Put the project URL and **anon** key in `.env` as `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
+   asks for a code, so the emails must contain `{{ .Token }}`. On the Free plan the templates can only be
+   changed after you set up your own email sender (custom SMTP), and Supabase's own sender only writes to your
+   team's addresses, 2 emails an hour.
+2. Put the project URL and **publishable** key (`sb_publishable_…`, the newer anon key) in `.env` as `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 3. Give the server `SUPABASE_URL`, `SUPABASE_ANON_KEY` (checks sign-in tokens) and `SUPABASE_SERVICE_ROLE_KEY`
-   (secret, server only; used only to delete accounts, which Apple requires for any app with sign-up).
+   (a secret key, `sb_secret_…`, server only; used only to delete accounts, which Apple requires for any app with sign-up).
 4. Set your real Terms and Privacy Policy links: `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_PRIVACY_URL`.
    Drafts to complete and have checked are in `docs/legal/`.
 5. Backup and sync: in the Supabase SQL editor, run `supabase/backups.sql` once. It creates the `backups`
    table (one encrypted row per account, row-level security, deleted with the account).
+6. Account deletion: in Supabase, Edge Functions → Deploy a new function → Via Editor. Name it `delete-account`, paste
+   `supabase/functions/delete-account/index.ts`, leave "Verify JWT" on and deploy. Supabase supplies the keys. Once
+   Then run `supabase/account-exists.sql` in the SQL editor, so other phones can tell the account is gone. Once
+   RevenueCat is set up, add `REVENUECAT_SECRET_KEY` under Edge Function Secrets to erase purchase records too.
 
 ## Go live: subscriptions (App Store, Google Play, RevenueCat)
 
@@ -120,7 +125,7 @@ Subscriptions must go through Apple's and Google's in-app purchase systems.
 4. Restart Expo with `npx expo start -c`.
 
 To host it, any service that runs Node 18+ works (start command `npm start` in `server/`), or use `server/Dockerfile`.
-Behind the host's own proxy, set `TRUST_PROXY=1`. It must be up for account deletion too, not only for the coaches.
+Behind the host's own proxy, set `TRUST_PROXY=1`. Only the coaches need it: account deletion is a Supabase function.
 
 Server settings (environment variables), besides the required secrets above: `PORT` (default 8787),
 `HOST` (default 0.0.0.0, or 127.0.0.1 with `ALLOW_OPEN=1`), `COACH_MODEL` (default `claude-sonnet-5-5`),

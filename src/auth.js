@@ -1,7 +1,8 @@
 import 'react-native-url-polyfill/auto';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SERVER_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
+import { removeAccountData } from './store';
 
 // Two modes:
 // - 'live': real accounts with Supabase (set EXPO_PUBLIC_SUPABASE_URL and _ANON_KEY).
@@ -46,8 +47,50 @@ export const needsConfirm = (e) => /not confirmed/i.test(String((e && e.message)
 // Offline, or the server didn't answer: says nothing about whether the sign-in is still good.
 const unreachable = (e) => !!e && (e.name === 'AuthRetryableFetchError' || /network|fetch|timed? ?out/i.test(String(e.message)));
 
+// The real accounts with a planner on this phone (preview accounts have other ids).
+async function accountsHere() {
+  const keys = await AsyncStorage.getAllKeys();
+  return keys.map((k) => (/^plumo\.data\.([0-9a-f]{8}-[0-9a-f-]{27})$/.exec(k) || [])[1]).filter(Boolean);
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const userRef = useRef(null);
+  userRef.current = user;
+  // Shown on the sign-in screen after a planner was removed because its account is gone.
+  const [notice, setNotice] = useState('');
+  // Set by sync.js: stops saving and syncing, so nothing is written back after a wipe.
+  const beforeWipe = useRef(null);
+  const sweeping = useRef(false);
+
+  // An account deleted on another phone: remove its planner here too, signed in or not.
+  // Only a plain "no" from Supabase counts (supabase/account-exists.sql). An error, no
+  // connection, or an expired or ended sign-in never removes anything.
+  const removeDeleted = useCallback(async () => {
+    if (AUTH_MODE !== 'live' || sweeping.current) return;
+    sweeping.current = true;
+    try {
+      for (const id of await accountsHere()) {
+        const { data, error } = await client().rpc('account_exists', { account: id });
+        if (error || data !== false) continue;
+        const mine = !!userRef.current && userRef.current.id === id;
+        if (mine && beforeWipe.current) beforeWipe.current();
+        await removeAccountData(id);
+        // The name and email kept for opening offline go too.
+        const last = await AsyncStorage.getItem(LAST_USER_KEY);
+        if (last && last.includes(id)) await AsyncStorage.removeItem(LAST_USER_KEY);
+        if (mine) {
+          try { await client().auth.signOut({ scope: 'local' }); } catch (e) {}
+          setUser(null);
+        }
+        if (mine || !userRef.current) setNotice('This account was deleted, so its planner was removed from this phone.');
+      }
+    } catch (e) {
+      // Asked again the next time the app opens.
+    } finally {
+      sweeping.current = false;
+    }
+  }, []);
   const [ready, setReady] = useState(false);
   // True from entering a reset code until the new password is saved: signed in to Supabase,
   // but the app stays on the reset screen.
@@ -91,9 +134,12 @@ export function AuthProvider({ children }) {
             } else if (event === 'SIGNED_OUT') {
               setUser(null);
               AsyncStorage.removeItem(LAST_USER_KEY).catch(() => {});
+              // (Supabase must not be called from inside this callback.)
+              setTimeout(removeDeleted, 500);
             }
           }).data.subscription;
         } catch (e) {}
+        setTimeout(removeDeleted, 500);
       } else {
         try {
           const raw = await AsyncStorage.getItem(PREVIEW_KEY);
@@ -227,7 +273,7 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  // Access token for calls to your own server (coach, account deletion).
+  // Access token for calls to the coach server and the delete-account function.
   const token = useCallback(async () => {
     if (AUTH_MODE !== 'live') return null;
     const { data } = await client().auth.getSession();
@@ -235,14 +281,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   // Deleting the account is required by Apple for any app with sign-up.
-  // Live: the server deletes the Supabase user (it needs the service-role key).
+  // Live: the Supabase function in supabase/functions/delete-account does it (it needs the secret key).
   // beforeSignOut runs once the account is gone but before the app leaves it (to wipe local data).
   const deleteAccount = useCallback(async (beforeSignOut) => {
     if (AUTH_MODE === 'live') {
       const sorry = 'Couldn’t delete the account right now. Check your connection and try again.';
-      const t = SERVER_URL ? await token() : null; // (production builds always have SERVER_URL)
+      const t = await token();
       if (!t) throw new Error(sorry);
-      const res = await fetch(`${SERVER_URL}/account/delete`, { method: 'POST', headers: { Authorization: `Bearer ${t}` } }).catch(() => null);
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/delete-account`, { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${t}` } }).catch(() => null);
       if (!res || !res.ok) throw new Error(sorry);
       if (beforeSignOut) await beforeSignOut();
       try { await client().auth.signOut({ scope: 'local' }); } catch (e) {}
@@ -256,8 +302,8 @@ export function AuthProvider({ children }) {
   }, [token]);
 
   const value = useMemo(
-    () => ({ user, ready, mode: AUTH_MODE, signUp, signIn, signOut, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, updateName, deleteAccount, token, checkPassword }),
-    [user, ready, signUp, signIn, signOut, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, updateName, deleteAccount, token, checkPassword]
+    () => ({ user, ready, mode: AUTH_MODE, signUp, signIn, signOut, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, updateName, deleteAccount, token, checkPassword, removeDeleted, beforeWipe, notice, setNotice }),
+    [user, ready, signUp, signIn, signOut, resetPassword, confirmEmail, resendCode, finishReset, cancelReset, updateName, deleteAccount, token, checkPassword, removeDeleted, notice]
   );
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

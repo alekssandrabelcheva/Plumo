@@ -16,6 +16,7 @@ Plumo is made by [legal name or company], [address], [country]. Questions: [priv
 | What | Why | Where |
 | --- | --- | --- |
 | Name, email and password | Your account. The password is stored by our sign-in provider only in a scrambled (hashed) form. | Supabase, [region] |
+| Email address | To send sign-up and password reset codes. | [email sender, region] |
 | Your planner, including journal and any health numbers in it | Backup and using more than one phone. Encrypted on your phone with a key locked by your password and recovery code. | Supabase, [region] |
 | Subscription status and purchase history | To unlock Premium. We never see your card. | Apple or Google, and RevenueCat |
 | Coach messages and a short summary | Only when you use a coach. The summary holds your word of the year, goals, habits, daily targets and progress, energy, today's one thing and your weekly check-in. | Our server at [host, region], then Anthropic |
@@ -33,7 +34,8 @@ them only if you switch that on. They are never used for advertising or sold.
 Reminders are scheduled on your phone. Nothing is sent to us.
 
 ## How long we keep it
-Until you delete your account (Account → Delete account). That removes your account and backup, and asks RevenueCat
+Until you delete your account (Account → Delete account). That removes your account, your backup and the planner on
+that phone (other phones remove it the next time Plumo opens there with a connection), and asks RevenueCat
 to delete your purchase record. Apple and Google keep their own purchase records. Anthropic's and our other
 providers' retention: [check each provider's current terms].
 

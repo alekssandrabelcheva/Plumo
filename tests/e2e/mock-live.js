@@ -1,13 +1,20 @@
 // Stand-ins for Supabase (sign-in, backups table), RevenueCat and Anthropic, so live mode can be
 // tested without keys. Emails aren't sent: the code is always 123456 (a resent one 654321).
 const http = require('http');
-const SERVICE = 'service-secret', ANON = 'anon-key', RC = 'rc-secret', AI = 'ai-secret';
+const SERVICE = 'sb_secret_test', ANON = 'anon-key', RC = 'rc-secret', AI = 'ai-secret';
+
+// The real delete-account function, as Supabase would run it.
+let runDelete;
+const realFetch = globalThis.fetch;
+globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'http://localhost:8791', SUPABASE_SECRET_KEYS: JSON.stringify({ default: SERVICE }), REVENUECAT_SECRET_KEY: RC })[k] }, serve: (h) => { runDelete = h; } };
+globalThis.fetch = (u, o) => realFetch(String(u).replace('https://api.revenuecat.com', 'http://localhost:8791'), o);
+import('../../supabase/functions/delete-account/index.ts');
 
 function mock() {
   const users = {}; // email -> { id, email, name, pw, confirmed, code }
   const tokens = {}; // access or refresh token -> email
   const backups = {}; // user id -> row
-  const log = { coach: [], deleted: [], rcDeleted: [], premium: {} };
+  const log = { failDelete: false, existsDown: false, coach: [], deleted: [], rcDeleted: [], premium: {} };
   let n = 0;
   const pub = (u, extra = {}) => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, user_metadata: { name: u.name }, app_metadata: {}, identities: [{ id: u.id }], created_at: '2027-01-01T00:00:00Z', ...extra });
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -26,8 +33,13 @@ function mock() {
       const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*, authorization, apikey, content-type, prefer, accept-profile, content-profile, x-client-info, x-supabase-api-version', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Expose-Headers': '*' };
       const j = (s, o) => { res.writeHead(s, { 'content-type': 'application/json', ...cors }); res.end(o === undefined ? '' : JSON.stringify(o)); };
       const bad = (s, code, msg) => j(s, { code: s, error_code: code, msg });
-      if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+      if (req.method === 'OPTIONS' && !req.url.startsWith('/functions/')) { res.writeHead(204, cors); return res.end(); }
       const url = new URL(req.url, 'http://x');
+      if (url.pathname === '/functions/v1/delete-account') {
+        runDelete(new Request(`http://x${req.url}`, { method: req.method, headers: req.headers, body: raw || undefined }))
+          .then(async (r) => { res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(await r.text()); });
+        return undefined;
+      }
       const body = raw ? JSON.parse(raw) : {};
       const bearer = (req.headers.authorization || '').replace('Bearer ', '');
       const me = users[tokens[bearer]];
@@ -65,11 +77,18 @@ function mock() {
         return j(200, pub(me));
       }
       if (req.method === 'DELETE' && url.pathname.startsWith('/auth/v1/admin/users/')) {
-        if (bearer !== SERVICE) return bad(401, 'bad_jwt', 'not allowed');
+        // New secret keys belong in `apikey`, never in Authorization.
+        if (req.headers.apikey !== SERVICE || bearer) return bad(401, 'bad_jwt', 'not allowed');
+        if (log.failDelete) return bad(500, 'unexpected_failure', 'try later');
         const id = url.pathname.split('/').pop();
         log.deleted.push(id); delete backups[id];
         Object.keys(users).forEach((e) => users[e].id === id && delete users[e]);
         return j(200, {});
+      }
+      // supabase/account-exists.sql
+      if (at === 'POST /rest/v1/rpc/account_exists') {
+        if (log.existsDown) return j(404, { code: 'PGRST202', message: 'Could not find the function' });
+        return j(200, Object.values(users).some((x) => x.id === body.account));
       }
       if (url.pathname === '/rest/v1/backups') {
         // Row-level security: without a sign-in there is simply nothing to see.

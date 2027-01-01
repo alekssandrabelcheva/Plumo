@@ -5,7 +5,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AUTH_MODE, getSupabase } from './auth';
+import { AUTH_MODE, getSupabase, useAuth } from './auth';
 import { useStore } from './store';
 import * as V from './vault';
 import { mergeSnaps } from './merge';
@@ -72,6 +72,7 @@ const SyncCtx = createContext(null);
 
 export function SyncProvider({ children }) {
   const store = useStore();
+  const { removeDeleted, beforeWipe } = useAuth();
   const uid = store.uid;
   const storeRef = useRef(store);
   storeRef.current = store;
@@ -161,6 +162,8 @@ export function SyncProvider({ children }) {
       throw new Error('busy');
     } catch (e) {
       setStatus({ state: isOffline(e) ? 'offline' : 'error', at: meta.current.at, why: String((e && e.message) || e) });
+      // The server refused: perhaps the account was deleted on another phone.
+      if (!isOffline(e)) removeDeleted();
     } finally {
       busy.current = false;
       if (again.current) {
@@ -301,6 +304,13 @@ export function SyncProvider({ children }) {
   const stop = useCallback(() => {
     stopped.current = true;
   }, []);
+  useEffect(() => {
+    beforeWipe.current = () => {
+      stop();
+      storeRef.current.stopSaving();
+    };
+    return () => { beforeWipe.current = null; };
+  }, [stop, beforeWipe]);
   const skipFirstCheck = useCallback(() => setFirstCheck('skipped'), []);
   const retryFirstCheck = useCallback(async () => {
     setFirstCheck('waiting');

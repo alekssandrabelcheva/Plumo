@@ -1,5 +1,5 @@
 // Live mode (real accounts, backup and coaches) against stand-ins for Supabase, RevenueCat and
-// Anthropic, and the real coach server. Needs its own export, made with these keys:
+// Anthropic, with the real coach server and the real delete-account function. Needs its own export, made with these keys:
 //   EXPO_PUBLIC_SUPABASE_URL=http://localhost:8791 EXPO_PUBLIC_SUPABASE_ANON_KEY=anon-key
 //   EXPO_PUBLIC_SERVER_URL=http://localhost:8792 npx expo export --platform web --output-dir <dir>
 // Then: PLUMO_LIVE_DIR=<dir> node live.js   (skipped when PLUMO_LIVE_DIR is not set)
@@ -121,12 +121,42 @@ run('live', async () => {
   await p.reload(); await signedIn(p); await p.waitForTimeout(3000); await p.getByRole('tab', { name: 'Goals' }).click(); assert.equal(await ph(p, 'Bloom').inputValue(), 'Steady');
   console.log('✓ "Not now", a fresh setup, then unlocking: the real plan wins over the fresh one');
 
+  // A phone that was signed out by the server (not deleted) keeps its planner.
+  const planner = (pg) => pg.evaluate((u) => Object.keys(localStorage).filter((k) => k.includes(u)).length, uid);
+  const endSignIn = (pg) => pg.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.endsWith('auth-token')); const v = JSON.parse(localStorage[k]);
+    v.expires_at = 1; v.refresh_token = 'ended'; localStorage[k] = JSON.stringify(v);
+  });
+  const WIPED = 'This account was deleted, so its planner was removed from this phone.';
+  await endSignIn(s); await s.reload(); await btn(s, 'Sign in').waitFor({ timeout: 15000 }); await s.waitForTimeout(2000);
+  assert(await planner(s) > 0); assert(!(await has(s, WIPED)));
+  console.log('✓ a phone whose sign-in ended keeps its planner');
+
   // Delete the account: gone on the server and on this phone.
-  await r.getByLabel('Account').first().click(); await r.getByText('Delete account', { exact: true }).click(); await r.getByText(/tap again/i).first().click().catch(() => {});
+  const tapDelete = async () => { await r.getByText('Delete account', { exact: true }).click(); await r.getByText(/tap again/i).first().click().catch(() => {}); };
+  await r.getByLabel('Account').first().click();
+  m.log.failDelete = true; await tapDelete(); await r.getByText('Couldn’t delete the account right now. Check your connection and try again.').waitFor();
+  assert.deepEqual(m.log.deleted, []); assert(m.backups[uid]); assert(await r.evaluate((u) => Object.keys(localStorage).some((k) => k.includes(u)), uid));
+  console.log('✓ a failed deletion says so, and nothing is removed');
+  m.log.failDelete = false; await r.waitForTimeout(5000); await tapDelete();
   for (let i = 0; i < 40 && !m.log.deleted.length; i += 1) await r.waitForTimeout(200);
   assert.deepEqual(m.log.deleted, [uid]); assert.deepEqual(m.log.rcDeleted, [uid]); assert(!m.backups[uid]);
   await r.waitForTimeout(800); const left = await r.evaluate((u) => Object.keys(localStorage).filter((k) => k.includes(u)), uid); assert.deepEqual(left, []);
   console.log('✓ delete account: account, backup and purchase record gone, nothing left on the phone');
+  // The other phones. Without a clear "no" from Supabase nothing is removed.
+  m.log.existsDown = true; await p.reload(); await signedIn(p); await p.waitForTimeout(3000); await s.reload(); await s.waitForTimeout(2000);
+  assert(await planner(p) > 0); assert(await planner(s) > 0);
+  await p.context().setOffline(true); m.log.existsDown = false;
+  await p.getByLabel('Read 20 pages').click(); await p.waitForTimeout(6000); await signedIn(p); assert(await planner(p) > 0); await p.context().setOffline(false);
+  console.log('✓ account deleted elsewhere: an error or no connection removes nothing');
+  await p.reload(); await p.getByText(WIPED).waitFor({ timeout: 15000 }); await shot(p, 'live-wiped');
+  await s.reload(); await s.getByText(WIPED).waitFor({ timeout: 15000 });
+  await p.waitForTimeout(1500); assert.equal(await planner(p), 0); assert.equal(await planner(s), 0);
+  for (const pg of [p, s]) assert.equal(await pg.evaluate((m) => Object.values(localStorage).some((v) => v.includes(m)), mail), false, 'name and email are gone too');
+  await btn(p, 'I already have an account').click();
+  await typeIn(p, ph(p, 'Email'), mail, { clear: true }); await typeIn(p, ph(p, 'Password'), second, { clear: true }); await btn(p, 'Sign in').click();
+  await p.getByText('That email and password don’t match.').waitFor(); assert(!(await has(p, WIPED)));
+  console.log('✓ account deleted elsewhere: a signed-in and a signed-out phone both remove the planner and say why');
   await b.close(); assert.deepEqual(errs.filter((e) => !/Failed to load resource|ERR_FAILED|status of 4/.test(e)), []);
   process.exit(0);
 });

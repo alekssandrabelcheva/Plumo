@@ -3,6 +3,8 @@
 Browser tests drive the web build with Playwright (Chromium).
 
 1. `npx expo export --platform web --output-dir /tmp/plumo-web`
+   With a filled-in `.env`, put `EXPO_PUBLIC_SUPABASE_URL= EXPO_PUBLIC_SUPABASE_ANON_KEY=` in front (and add `--clear`),
+   so the tests run in preview mode and never touch the real project.
 2. `python3 -m http.server 8090 --directory /tmp/plumo-web`
 3. `node tests/e2e/<name>.js /tmp/shots` (the argument is a folder for screenshots), or all of them:
    `tests/e2e/run-all.sh /tmp/shots` (prints pass/FAIL per test, logs in the same folder)
@@ -31,7 +33,7 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 
 `tests/e2e/lib.js` holds the shared helpers (seed a signed-in preview account, read settings + all year keys, etc.).
 
-Unit tests: `tests/unit.sh` (utils, merge, store prices, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
+Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
 
 `live.js` tests live mode: sign-up and password-reset codes, offline start, backup on several phones, the coach and
 account deletion, through the real coach server, with `mock-live.js` standing in for Supabase, RevenueCat and Anthropic.

@@ -459,6 +459,7 @@ export default function Today() {
             accessibilityLabel="The one thing that mattered today"
             onChangeText={(v) => upd((d) => { d.top[0].t = v; })}
           />
+          <T v="small" mute>Saves as you type.</T>
         </Section>
       ) : null}
 

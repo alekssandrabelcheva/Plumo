@@ -21,7 +21,7 @@ export const REVENUECAT_IOS_KEY = clean(process.env.EXPO_PUBLIC_REVENUECAT_IOS_K
 export const REVENUECAT_ANDROID_KEY = clean(process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY);
 export const ENTITLEMENT = 'premium';
 
-// Your server (coach + account deletion). See server/coach-server.js.
+// Your server for the coaches. See server/coach-server.js.
 export const SERVER_URL = clean(process.env.EXPO_PUBLIC_SERVER_URL).replace(/\/$/, '');
 
 // Shown when the store can't be asked for live prices (preview, or offline).

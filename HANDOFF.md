@@ -147,3 +147,25 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
 - Tests: `live.js` with `mock-live.js` (replaces `mock-all.js`), `days.js`, `storePlans.test.mjs`. Stand-ins only: real Supabase, RevenueCat, stores and Anthropic are still untested.
 - Known limit: two phones changing the plan itself (habits, goals, check-ins) while offline: the newest change wins for the whole plan. Days are merged one by one.
 - The project now lives in `~/Developer/Plumo`, outside iCloud.
+- Installed on the owner's iPhone over the earlier version (1 January 2027): it opens, and the planner, reminders and Apple Health connection were kept.
+
+## Supabase connected (1 January 2027)
+
+- The owner created the project and ran `supabase/backups.sql`. Its URL and publishable key are in `.env` on their Mac (not in git). Checked without an account: email sign-in is on, and the `backups` table refuses anyone not signed in. Signing up for real is still untested.
+- The server sends new-style secret keys (`sb_secret_…`) in `apikey` only, as Supabase asks.
+- On the Free plan the email templates can't be changed without a custom email sender. Until that exists, sign-up codes and password reset can't work; for testing, "Confirm email" can be switched off in Supabase for a while. Switch it back on before launch.
+- Any build made with this `.env` uses real accounts. The planner on the owner's iPhone belongs to a preview account: save a backup file there before installing such a build.
+- Real sign-up and the first encrypted backup work from the web build (1 January 2027, with "Confirm email" switched off for testing). The owner looked for an add button under "The one thing", so that box and the Journal now say "Saves as you type."
+- Checked by the owner on the real project: the `data` column can't be read, signing in on an empty second browser brought the planner back, and a tick made there reached the first one. Still to test for real: sign-up and reset codes by email, the recovery code, and account deletion (needs the server).
+
+## Account deletion as a Supabase function (1 January 2027)
+
+- `supabase/functions/delete-account/index.ts` deletes the caller's own account (Supabase checks the sign-in; nothing in the request can name another account). The backup goes with it. With `REVENUECAT_SECRET_KEY` set it also erases the purchase record. Asking again after it worked counts as done.
+- The app's Delete account button calls it, so the separate server is now only needed for the coaches. `/account/delete` in `server/coach-server.js` is no longer used by the app; it can go, with `SUPABASE_SERVICE_ROLE_KEY`, when the server is next worked on.
+- Tests: `tests/deleteAccount.test.mjs`, and `live.js` runs the real function, including a failed deletion that must remove nothing. Not yet deployed or tested on the real project.
+- The domain and email sender are on hold (the owner's choice), so "Confirm email" stays off for now.
+- Deployed by the owner and tested on the real project (1 January 2027): calls without a valid sign-in are refused, and deleting the test account removed the user and its `backups` row.
+- **Other phones are wiped automatically** (the owner's choice, over asking first). When the app opens, when a sign-in ends, or when the server refuses a backup, each planner on the phone is checked with `account_exists` (`supabase/account-exists.sql`). Only a plain "no" removes it, signed in or not; errors, no connection and ended sign-ins never do. The sign-in screen then says why. Changes that phone hadn't backed up are lost.
+- Careful: never point a released app at a different Supabase project without moving the accounts with their ids. Every account would look deleted, and phones would remove their planners.
+- `live.js` covers deleted, signed-out and offline phones. The SQL still has to be run on the real project; until then nothing is wiped.
+- The SQL is on the real project, and the deleted test account's second browser cleared itself (1 January 2027). For a second, existing account `account_exists` answers "yes", and its planner stayed through three reloads, one with an expired sign-in. Run that check again after any change to the SQL: a wrong "no" would remove someone's planner.

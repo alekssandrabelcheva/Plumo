@@ -4,8 +4,8 @@
 // Env (required unless ALLOW_OPEN=1):
 //   ANTHROPIC_API_KEY          the coaches' Anthropic key
 //   SUPABASE_URL               your Supabase project URL
-//   SUPABASE_ANON_KEY          the public anon key: used to check sign-in tokens
-//   SUPABASE_SERVICE_ROLE_KEY  secret, server only: used only to delete accounts
+//   SUPABASE_ANON_KEY          the publishable key (sb_publishable_…): used to check sign-in tokens
+//   SUPABASE_SERVICE_ROLE_KEY  a secret key (sb_secret_…), server only: used only to delete accounts
 //   REVENUECAT_SECRET_KEY      secret: /coach is only for people with the "premium" entitlement
 // Optional:
 //   PORT (8787), HOST (0.0.0.0; 127.0.0.1 when ALLOW_OPEN=1), COACH_MODEL (claude-sonnet-5-5),
@@ -296,7 +296,8 @@ async function deleteUser(userId) {
   try {
     r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY },
+      // New secret keys (sb_secret_…) go in `apikey` only; the older service_role key is also a bearer token.
+      headers: { apikey: SERVICE_KEY, ...(SERVICE_KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${SERVICE_KEY}` }) },
       signal: AbortSignal.timeout(10000),
     });
   } catch (e) {
