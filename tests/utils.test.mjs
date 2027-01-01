@@ -87,7 +87,7 @@ assert(!/\d{4}$/.test(U.fmtDay(`${ty}-03-02`))); assert(U.fmtDay(`${ty - 1}-03-0
   const m = U.yearModel(set, days, 2027, { kind: 'habits' }, t);
   assert.equal(m.cells['2027-02-28'].state, 'b'); assert.equal(m.cells['2027-03-01'].lvl, 4); assert.equal(m.cells['2027-03-02'].lvl, 3);
   assert.equal(m.cells['2027-03-03'].lvl, 0); assert.equal(m.cells['2027-03-06'].state, 't'); assert.equal(m.cells['2027-03-07'].state, 'f');
-  assert.equal(m.full, 1); assert.equal(m.some, 1); assert.equal(m.counted, 5); assert.match(m.summary, /^All habits done on 1 day, some on 1\. Since you started on 1 Mar/);
+  assert.equal(m.full, 1); assert.equal(m.some, 1); assert.equal(m.counted, 5); assert.equal(m.summary, 'All habits done on 1 day, some on 1.');
   const s = U.yearModel(set, days, 2027, { kind: 'tracker', id: 'steps' }, t);
   assert.equal(s.cells['2027-03-01'].lvl, 4); assert.equal(s.cells['2027-03-02'].lvl, 1); assert.match(s.summary, /Steps goal met on 1 day · 11,000 steps this year\./);
   const e = U.yearModel(set, days, 2027, { kind: 'energy' }, t); assert.equal(e.cells['2027-03-01'].lvl, 3);

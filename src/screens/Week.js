@@ -184,11 +184,7 @@ function Checkin({ mon }) {
         <Locked text="Premium turns your weekly check-ins into insights: mood trends, habit changes and what your best week looked like." reason="Let your weeks talk: insights from every check-in." />
       ) : (
       <View style={{ gap: 6, paddingTop: 4 }}>
-        {ins.lines.length ? (
-          ins.lines.map((l, i) => <T key={i} v="label" c={th.ink}>{l}</T>)
-        ) : (
-          <T v="small">Insights appear after your second weekly check-in ({Math.min(ins.count, 2)} of 2 so far).</T>
-        )}
+        {ins.lines.map((l, i) => <T key={i} v="label" c={th.ink}>{l}</T>)}
         <LinkBtn title="Talk it through with the Week coach →" onPress={() => { setCoach('week'); open('Coaches'); }} />
       </View>
       )}
@@ -216,7 +212,8 @@ export default function Week() {
       options={[{ value: 'week', label: 'Week', a11y: 'One week' }, { value: 'year', label: 'Year', a11y: 'Whole year' }]}
       value={weekMode}
       onChange={setWeekMode}
-      style={{ marginBottom: 8 }}
+      small
+      style={{ width: 200, alignSelf: 'center', marginBottom: 4 }}
     />
   );
   if (weekMode === 'year') {

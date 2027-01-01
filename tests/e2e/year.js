@@ -71,21 +71,23 @@ run('year', async () => {
     await month(name).locator(':scope > div:nth-child(2) > div').nth(off + dayN - 1).click();
     await p.waitForTimeout(150);
   };
-  const legend = () => p.evaluate(() => {
-    const out = {};
-    const end = [...document.querySelectorAll('div')].find((e) => e.textContent === 'Still to come' && e.children.length === 0);
-    const box = end && end.parentElement && end.parentElement.parentElement;
-    if (!box) return out;
-    [...box.children].forEach((row) => {
-      const sw = row.children[0]; const lab = row.children[1];
-      if (sw && lab) out[lab.textContent] = getComputedStyle(sw).backgroundColor;
-    });
-    return out;
+  // The legend is one line: "<first label> ■ ■ ■ ■ <last label>". Returns {first, last, sw: [colours]}.
+  const legendRaw = () => p.evaluate(() => {
+    const box = [...document.querySelectorAll('[aria-hidden="true"]')].find((e) => e.children.length >= 4
+      && [...e.children].slice(1, -1).every((c) => c.children.length === 0 && c.textContent === '')
+      && e.firstElementChild.textContent && e.lastElementChild.textContent);
+    if (!box) return null;
+    const kids = [...box.children];
+    return { first: kids[0].textContent, last: kids[kids.length - 1].textContent, sw: kids.slice(1, -1).map((c) => getComputedStyle(c).backgroundColor), hidden: box.getAttribute('aria-hidden') };
   });
-  const legendHidden = () => p.evaluate(() => {
-    const end = [...document.querySelectorAll('div')].find((e) => e.textContent === 'Still to come' && e.children.length === 0);
-    const box = end.parentElement.parentElement; return box.getAttribute('aria-hidden');
-  });
+  // Checks the legend against the level names (ends shown, one swatch each) and maps name → colour.
+  const legend = async (names = ['None', 'Some', 'Most', 'All']) => {
+    const r = await legendRaw();
+    assert(r, 'legend shown');
+    assert.deepEqual([r.first, r.last, r.sw.length], [names[0], names[names.length - 1], names.length], names.join(','));
+    return Object.fromEntries(names.map((n, i) => [n, r.sw[i]]));
+  };
+  const legendHidden = async () => ((await legendRaw()) || {}).hidden;
   const summary = () => p.evaluate(() => {
     const el = [...document.querySelectorAll('div[dir="auto"]')].find((e) => /^(All habits done|Walk:|Read:|Deep work:|Average energy|No energy|Water goal|Reading goal|Steps goal|Something logged|No habits yet|Your year fills|\d{4} hasn)/.test(e.textContent));
     return el ? el.textContent : null;
@@ -100,14 +102,14 @@ run('year', async () => {
 
   // 2. Way in: Today's "Day N of 365" line.
   await p.getByRole('button', { name: /See your year at a glance$/ }).click();
-  await p.getByText('Your year at a glance', { exact: true }).waitFor();
+  await p.getByRole('button', { name: /^Colour by:/ }).waitFor();
   assert.equal(await seg('Year').getAttribute('aria-selected'), 'true');
   console.log('✓ Today "Day 160 of 365" opens Week in Year mode');
 
   // 1. Week | Year switch; Week returns to the week that was selected.
   await seg('Week').click(); await p.getByText('7 – 13 Jun 2027').waitFor();
   await p.getByRole('button', { name: 'Previous week' }).click(); await p.getByText('31 May – 6 Jun 2027').waitFor();
-  await seg('Year').click(); await p.getByText('Your year at a glance', { exact: true }).waitFor();
+  await seg('Year').click(); await p.getByRole('button', { name: /^Colour by:/ }).waitFor();
   await seg('Week').click(); await p.getByText('31 May – 6 Jun 2027').waitFor();
   await p.getByText('Back to this week', { exact: true }).click(); await p.getByText('7 – 13 Jun 2027').waitFor();
   console.log('✓ Week | Year switch; Week keeps the selected week');
@@ -115,12 +117,12 @@ run('year', async () => {
   // 2. Week bottom link, scrolled to the top.
   const link = p.getByText('See 2027 at a glance →', { exact: true });
   await link.scrollIntoViewIfNeeded(); assert((await scrollTop()) > 100, 'link is down the page');
-  await link.click(); await p.getByText('Your year at a glance', { exact: true }).waitFor(); await p.waitForTimeout(200);
+  await link.click(); await p.getByRole('button', { name: /^Colour by:/ }).waitFor(); await p.waitForTimeout(200);
   assert.equal(await scrollTop(), 0, 'year view opens at the top');
   // Goals link.
   await seg('Week').click(); await mainTab('Goals').click();
   await p.getByText('See your year in colour →', { exact: true }).click();
-  await p.getByText('Your year at a glance', { exact: true }).waitFor(); await p.waitForTimeout(200);
+  await p.getByRole('button', { name: /^Colour by:/ }).waitFor(); await p.waitForTimeout(200);
   assert.equal(await scrollTop(), 0);
   console.log('✓ Week bottom link and Goals link open Year mode at the top');
 
@@ -135,27 +137,25 @@ run('year', async () => {
   assert.equal((await cells('February')).filter((c) => c.spacer).length, 0, '1 Feb 2027 is a Monday');
   assert.equal((await cells('August')).filter((c) => c.spacer).length, 6, '1 Aug 2027 is a Sunday');
   assert.equal(jun.filter((c) => !c.spacer).length, 30);
-  assert(await p.getByText('Weeks start on Monday.', { exact: false }).isVisible());
   console.log('✓ 12 month blocks in 3 columns, Monday first (Jun 1 in column 2, Aug 1 in column 7)');
 
   // 4. Colours by All habits.
-  let lg = await legend();
-  assert.deepEqual(Object.keys(lg), ['None', 'Some', 'Most', 'All', 'Still to come', 'Today']);
+  let lg = await legend(['None', 'Some', 'Most', 'All']);
   assert.equal(new Set([lg.None, lg.Some, lg.Most, lg.All]).size, 4, 'four distinct swatches');
   assert.equal((await cellAt('June', 1)).bg, lg.All, 'Jun 1 all ticked = All');
   assert.equal((await cellAt('June', 2)).bg, lg.Most, 'Jun 2 2 of 3 = Most');
   assert.equal((await cellAt('June', 3)).bg, lg.Some, 'Jun 3 1 of 3 = Some');
   assert.equal((await cellAt('June', 4)).bg, lg.None, 'Jun 4 empty = solid None');
   const fut = await cellAt('June', 10);
-  assert.equal(fut.bg, 'rgba(0, 0, 0, 0)'); assert.equal(fut.bw, 1, 'future = outline only');
-  const tod = await cellAt('June', 9); assert(tod.bw >= 1, 'today has a border (1.5 px, Chrome snaps to 1 at DPR 1)'); assert.notEqual(tod.bg, 'rgba(0, 0, 0, 0)'); assert.notEqual(tod.bc, fut.bc);
+  assert.equal(fut.bw, 0, 'future: no outline'); assert.notEqual(fut.bg, 'rgba(0, 0, 0, 0)', 'future: a faint square'); assert.notEqual(fut.bg, lg.None, 'future is fainter than an empty day');
+  const tod = await cellAt('June', 9); assert(tod.bw >= 1, 'today has a border (1.5 px, Chrome snaps to 1 at DPR 1)'); assert.notEqual(tod.bg, 'rgba(0, 0, 0, 0)');
   const jan2 = await cellAt('January', 2); assert.equal(jan2.bg, 'rgba(0, 0, 0, 0)'); assert.equal(jan2.bw, 0, 'before first day: no cell');
   assert.notEqual((await cellAt('January', 4)).bg, 'rgba(0, 0, 0, 0)', 'Jan 4 (first day) drawn');
   // Empty holiday week is solid None.
   for (let d = 8; d <= 14; d++) assert.equal((await cellAt('February', d)).bg, lg.None);
   const e = expectHabits(days, T);
-  assert.equal(await summary(), `All habits done on ${e.full} days, some on ${e.some}. Since you started on 4 Jan.`);
-  console.log(`✓ All habits: All/Most/Some/None swatches match the data, future outline, today border, no cells before 4 Jan; summary ${e.full}/${e.some}`);
+  assert.equal(await summary(), `All habits done on ${e.full} days, some on ${e.some}.`);
+  console.log(`✓ All habits: All/Most/Some/None swatches match the data, faint future, today border, no cells before 4 Jan; summary ${e.full}/${e.some}`);
 
   // 11. Screen reader basics: summary before the grid, legend hidden, month labels have counts.
   const order = await p.evaluate(() => {
@@ -185,7 +185,7 @@ run('year', async () => {
   for (const [opt, labels] of Object.entries(legends)) {
     await colourBy(opt);
     assert(await p.getByRole('button', { name: `Colour by: ${opt}` }).isVisible());
-    lg = await legend(); assert.deepEqual(Object.keys(lg), [...labels, 'Still to come', 'Today'], opt);
+    lg = await legend(labels);
     const s = await summary();
     if (opt === 'Walk') assert.match(s, /^Walk: \d+ days so far · longest run \d+ days?\.$/);
     if (opt === 'Energy') assert.match(s, /^Average energy \d+(\.\d)? of 10, logged on \d+ days\.$/);
@@ -233,7 +233,7 @@ run('year', async () => {
   await p.getByText('Friday, 4 Jun', { exact: true }).waitFor();
   assert(await p.getByText('What mattered most that day.').isVisible());
   // Open this day → Today on that date (steps field shows 7,342).
-  await mainTab('Week').click(); await p.getByText('Your year at a glance', { exact: true }).waitFor();
+  await mainTab('Week').click(); await p.getByRole('button', { name: /^Colour by:/ }).waitFor();
   await clickCell('June', 7); await p.getByText('Open this day →', { exact: true }).click();
   await p.getByText('Monday, 7 Jun', { exact: true }).waitFor();
   assert.equal(await p.getByLabel('Steps, in steps').inputValue(), '7,342');
@@ -241,7 +241,7 @@ run('year', async () => {
   console.log('✓ day panel: values, ticks, ‹ › (never past today, not before first day), deselect, future/before ignored, due dot + Due:, Fill it in →, Open this day →');
 
   // 7. Weeks view.
-  await mainTab('Week').click(); await p.getByText('Your year at a glance', { exact: true }).waitFor();
+  await mainTab('Week').click(); await p.getByRole('button', { name: /^Colour by:/ }).waitFor();
   await p.getByRole('tablist', { name: 'Show days or weeks' }).getByRole('tab', { name: 'Weeks' }).click();
   const wk = p.getByRole('button', { name: /^Week of / });
   const labels = await wk.evaluateAll((els) => els.map((x) => x.getAttribute('aria-label')));
@@ -257,9 +257,9 @@ run('year', async () => {
   const w14jun = p.getByRole('button', { name: 'Week of 14 Jun: still to come' });
   assert.equal(await w14jun.getAttribute('aria-disabled'), 'true', 'future weeks disabled');
   assert.equal(await p.getByRole('button', { name: /^Week of 8 Feb: 0 of 21 habit ticks$/ }).count(), 1);
-  assert.deepEqual(Object.keys(await legend()), ['None', 'Some', 'Most', 'All', 'Still to come']);
-  await colourBy('Walk'); assert.deepEqual(Object.keys(await legend()), ['0 days', '1–2', '3–5', '6–7', 'Still to come']);
-  await colourBy('Steps'); assert.deepEqual(Object.keys(await legend()), ['No days', 'Some days', 'Most days', 'Every day', 'Still to come']);
+  await legend(['None', 'Some', 'Most', 'All']);
+  await colourBy('Walk'); await legend(['0 days', '1–2', '3–5', '6–7']);
+  await colourBy('Steps'); await legend(['No days', 'Some days', 'Most days', 'Every day']);
   await colourBy('All habits');
   await p.getByRole('button', { name: /^Week of 8 Feb:/ }).click();
   await p.getByText('8 – 14 Feb 2027', { exact: true }).waitFor(); await p.getByText('0 of 21 habit ticks', { exact: true }).waitFor();
@@ -278,21 +278,20 @@ run('year', async () => {
   assert(tColour < 800 && tView < 800, `slow: ${tColour} / ${tView} ms`);
   console.log(`✓ switching is quick (Colour by ~${tColour} ms, Weeks→Days ~${tView} ms incl. test overhead)`);
 
-  // 9. Goals card.
-  await p.getByText('Goals this year', { exact: true }).scrollIntoViewIfNeeded();
-  for (const [title, st] of [['Read 24 books', 'On pace · due 31 Dec'], ['Run a 10K', 'Behind an even pace · due 30 Sep'], ['Save a thousand', 'A little behind an even pace · due 30 Jun'], ['Learn five songs', 'Done · due 1 Oct'], ['Fix the bike', 'Due date passed · due 1 May']]) {
-    const row = p.getByRole('button', { name: new RegExp(`^${title}:`) });
-    assert.equal(await row.count(), 1, title); assert(await row.getByText(st, { exact: true }).isVisible(), `${title}: ${st}`);
-  }
+  // 9. Goal pace lives on the Goals tab now (the year view is only days).
   await shot(p, 'year-premium', true);
-  await p.getByRole('button', { name: /^Run a 10K:/ }).click(); await p.getByText('See your year in colour →').waitFor();
-  console.log('✓ goals card: On pace / Behind / A little behind / Done / Due date passed; tap opens Goals');
+  assert.equal(await p.getByText('Goals this year').count(), 0, 'no goals card in the year view');
+  await mainTab('Goals').click(); await p.getByText('See your year in colour →').waitFor();
+  for (const st of ['On pace', 'Behind an even pace', 'A little behind an even pace', 'Done', 'Due date passed']) {
+    assert.equal(await p.getByText(st, { exact: true }).count(), 1, st);
+  }
+  console.log('✓ Goals tab: On pace / Behind / A little behind / Done / Due date passed under each goal');
 
   // 5b. Deleted habit falls back to All habits.
   await mainTab('Week').click(); await colourBy('Walk');
   await p.getByRole('button', { name: EDIT }).click(); await p.getByLabel('Remove Walk').click();
   await bottom(p, 'Save changes').click(); await p.waitForTimeout(500);
-  await mainTab('Week').click(); await p.getByText('Your year at a glance', { exact: true }).waitFor();
+  await mainTab('Week').click(); await p.getByRole('button', { name: /^Colour by:/ }).waitFor();
   assert(await p.getByRole('button', { name: 'Colour by: All habits' }).isVisible(), 'falls back to All habits');
   console.log('✓ deleted habit falls back to All habits');
 
@@ -307,7 +306,7 @@ run('year', async () => {
   // 8. Year navigation: ‹ stops at the first year with data.
   const yset = baseSet({ habits: HABITS.slice(0, 1) });
   await seed(p, { premium: true, set: yset, days: { '2026-11-02': { h: { h1: true } }, '2027-06-01': { h: { h1: true } } } });
-  await mainTab('Week').click(); await seg('Year').click(); await p.getByText('Your year at a glance', { exact: true }).waitFor();
+  await mainTab('Week').click(); await seg('Year').click(); await p.getByRole('button', { name: /^Colour by:/ }).waitFor();
   assert.equal(await p.getByRole('button', { name: 'Previous year' }).isDisabled(), false);
   assert.equal(await p.getByRole('button', { name: 'Next year' }).isDisabled(), true, 'no next year when set.year = calYear');
   await p.getByRole('button', { name: 'Previous year' }).click(); await p.getByText('2026', { exact: true }).waitFor();
@@ -347,7 +346,7 @@ run('year', async () => {
   await s3.p.getByRole('tablist', { name: SEGL }).getByRole('tab', { name: 'Whole year' }).click();
   await s3.p.getByText('Your year fills in as you log. Tick a habit on Today and today’s square takes colour.', { exact: true }).waitFor();
   const jn = await s3.p.getByRole('button', { name: /^June:/ }).evaluate((m) => [...m.children[1].children].filter((c) => c.firstElementChild).map((c) => { const s = getComputedStyle(c.firstElementChild); return [s.backgroundColor, parseFloat(s.borderTopWidth)]; }));
-  assert.deepEqual(jn[7], ['rgba(0, 0, 0, 0)', 0], 'Jun 8 not drawn'); assert.notEqual(jn[8][0], 'rgba(0, 0, 0, 0)', 'today drawn'); assert.equal(jn[9][1], 1, 'future outline');
+  assert.deepEqual(jn[7], ['rgba(0, 0, 0, 0)', 0], 'Jun 8 not drawn'); assert.notEqual(jn[8][0], 'rgba(0, 0, 0, 0)', 'today drawn'); assert.equal(jn[9][1], 0, 'future: no outline'); assert.notEqual(jn[9][0], 'rgba(0, 0, 0, 0)', 'future: faint square');
   assert.equal(await s3.p.getByRole('button', { name: /^May:/ }).getAttribute('aria-label'), 'May: before you started.');
   console.log('✓ brand-new account: fill-in copy, only today and the future drawn');
   await s3.b.close(); errs.push(...s3.errs);
@@ -359,7 +358,6 @@ run('year', async () => {
   await fp.waitForTimeout(1200);
   await fp.getByRole('tab', { name: 'Week', exact: true }).first().click();
   await fp.getByRole('tablist', { name: SEGL }).getByRole('tab', { name: 'Whole year' }).click();
-  await fp.getByText('This month at a glance', { exact: true }).waitFor();
   await fp.getByText('June 2027', { exact: true }).waitFor();
   assert.equal(await fp.getByRole('button', { name: 'Tuesday, 1 Jun' }).count(), 1);
   assert(await fp.getByRole('button', { name: 'Tuesday, 1 Jun' }).getByText('1', { exact: true }).isVisible(), 'date number in cell');

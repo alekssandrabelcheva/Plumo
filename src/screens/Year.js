@@ -2,7 +2,7 @@
 // energy, a daily target, or days you logged anything. Lives on the Week tab (Week | Year).
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { areaColorOf, F, ramp, useTheme } from '../theme';
+import { areaColorOf, F, mix, ramp, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
 import { Card, DateNav, Dot, LinkBtn, Locked, ProgressBar, Row, Seg, T, Tick } from '../components';
@@ -20,7 +20,7 @@ const offsetOf = (y, m) => (new Date(y, m, 1).getDay() + 6) % 7; // Monday first
 function cellStyle(c, colours, th, { isSel, isToday, size, radius }) {
   const base = { width: size, height: size, borderRadius: radius };
   if (c.state === 'b') return base;
-  if (c.state === 'f') return { ...base, borderWidth: 1, borderColor: th.track };
+  if (c.state === 'f') return { ...base, backgroundColor: mix(colours[0], th.bg, th.dark ? 0.72 : 0.6) };
   return {
     ...base,
     backgroundColor: colours[c.lvl],
@@ -117,15 +117,14 @@ const MonthBlock = React.memo(function MonthBlock({ year, m, pitch, model, colou
 
 function Legend({ kind, weekly, colours }) {
   const th = useTheme();
+  // One quiet line: the summary above says what the colours mean.
   const items = (weekly ? WEEK_LEGENDS : LEGENDS)[kind] || LEGENDS.habits;
-  const sw = (style) => <View style={[{ width: 10, height: 10, borderRadius: 2 }, style]} />;
+  const sw = (lvl) => <View key={lvl} style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: colours[lvl] }} />;
   return (
-    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6 }}>
-      {items.map(([lvl, label]) => (
-        <Row key={label} gap={6}>{sw({ backgroundColor: colours[lvl] })}<T v="small">{label}</T></Row>
-      ))}
-      <Row gap={6}>{sw({ borderWidth: 1, borderColor: th.track })}<T v="small">Still to come</T></Row>
-      {!weekly ? <Row gap={6}>{sw({ backgroundColor: colours[0], borderWidth: 1.5, borderColor: th.ink })}<T v="small">Today</T></Row> : null}
+    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+      <T v="small" style={{ marginRight: 2 }}>{items[0][1]}</T>
+      {items.map(([lvl]) => sw(lvl))}
+      <T v="small" style={{ marginLeft: 2 }}>{items[items.length - 1][1]}</T>
     </View>
   );
 }
@@ -258,40 +257,6 @@ function WeeksGrid({ rows, colours, sel, onSelect, after }) {
   );
 }
 
-function GoalsYear({ set }) {
-  const th = useTheme();
-  const { setTab } = useNav();
-  if (set.sample || !set.goals.length) return null;
-  const t = today();
-  return (
-    <Card>
-      <T v="h3">Goals this year</T>
-      <T v="small">Goals keep one running total, so they show as progress, not as coloured days.</T>
-      {set.goals.map((g) => {
-        const col = areaColorOf(set, g.area, th);
-        const pace = goalPace(g, set.year, t);
-        return (
-          <Pressable key={g.id} onPress={() => setTab('Goals')} accessibilityRole="button"
-            accessibilityLabel={`${g.title}: ${thousands(g.cur)} of ${thousands(g.target)} ${g.unit}. ${goalStatus(g, set.year, t)}.`}
-            style={{ gap: 6, paddingVertical: 4 }}>
-            <Row gap={8}>
-              <Dot color={col} size={8} />
-              <T v="med" style={{ flex: 1 }} numberOfLines={1}>{g.title}</T>
-              <T v="small">{thousands(g.cur)} of {thousands(g.target)} {g.unit}</T>
-            </Row>
-            <View>
-              <ProgressBar value={pct(g)} color={col} />
-              <View style={{ position: 'absolute', left: `${pace * 100}%`, top: -3, width: 2, height: 10, backgroundColor: th.ink }} />
-            </View>
-            <T v="small">{goalStatus(g, set.year, t)} · due {fmtShort(g.due)}</T>
-          </Pressable>
-        );
-      })}
-      <T v="small">The small mark shows an even pace from 1 January to the due date.</T>
-    </Card>
-  );
-}
-
 export default function YearView() {
   const th = useTheme();
   const { set, days } = useStore();
@@ -373,36 +338,43 @@ export default function YearView() {
     <WeeksGrid rows={rows} colours={colours} sel={sel} onSelect={setSel} after={(m) => (selWeek && rows[m].some((x) => x.mon === selWeek.mon) ? weekPanel : null)} />
   );
 
+  const arrow = (dir, on, go) => (
+    <Pressable onPress={on ? go : undefined} disabled={!on} accessibilityRole="button" accessibilityState={{ disabled: !on }}
+      accessibilityLabel={dir < 0 ? 'Previous year' : 'Next year'} hitSlop={8}
+      style={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center', opacity: on ? 1 : 0.25 }}>
+      <Text style={{ fontFamily: F.sans, fontSize: 22, color: th.ink }}>{dir < 0 ? '‹' : '›'}</Text>
+    </Pressable>
+  );
   return (
     <>
-      {premium ? (
-        <DateNav
-          label={String(year)}
-          unit="year"
-          onPrev={year > firstYear ? () => { setSel(null); setYearShown(year - 1); } : null}
-          onNext={year < maxYear ? () => { setSel(null); setYearShown(year + 1); } : null}
-          backLabel="Back to this year"
-          onBack={year === calYear ? null : () => { setSel(null); setYearShown(null); }}
-        />
-      ) : null}
-      <Card>
-        <T v="h3">{premium ? 'Your year at a glance' : 'This month at a glance'}</T>
-        {premium ? (
-          <Seg small label="Show days or weeks" options={[{ value: 'days', label: 'Days' }, { value: 'weeks', label: 'Weeks' }]} value={view} onChange={(v) => { setSel(null); setYearView(v); }} style={{ width: 150 }} />
-        ) : null}
-        <ColourBy options={options} value={by} onChange={(o) => { setYearBy({ kind: o.kind, id: o.id }); }} premium={premium} openPaywall={openPaywall} />
-        <T v="small" c={th.ink}>{premium ? model.summary : monthSummary()}</T>
+      <View style={{ gap: 10 }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          {premium ? (
+            <Row gap={0}>
+              {arrow(-1, year > firstYear, () => { setSel(null); setYearShown(year - 1); })}
+              <Text accessibilityRole="header" style={{ fontFamily: F.serif, fontSize: 24, color: th.ink, minWidth: 64, textAlign: 'center' }}>{year}</Text>
+              {arrow(1, year < maxYear, () => { setSel(null); setYearShown(year + 1); })}
+            </Row>
+          ) : null}
+          {premium ? (
+            <Seg small label="Show days or weeks" options={[{ value: 'days', label: 'Days' }, { value: 'weeks', label: 'Weeks' }]} value={view} onChange={(v) => { setSel(null); setYearView(v); }} style={{ width: 136 }} />
+          ) : null}
+        </Row>
+        {premium && year !== calYear ? <LinkBtn title="Back to this year" onPress={() => { setSel(null); setYearShown(null); }} /> : null}
+        <View>
+          <ColourBy options={options} value={by} onChange={(o) => { setYearBy({ kind: o.kind, id: o.id }); }} premium={premium} openPaywall={openPaywall} />
+          <T v="small">{premium ? model.summary : monthSummary()}</T>
+        </View>
         {by.kind === 'habits' && !set.habits.length ? <LinkBtn title="Add a habit →" onPress={() => open('Edit')} /> : null}
+        <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ paddingTop: 4 }}>{grid}</View>
         <Legend kind={by.kind} weekly={view === 'weeks'} colours={colours} />
-        <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>{grid}</View>
         {!premium ? dayPanel : null}
-        {premium ? <T v="small">Tap a {view === 'days' ? 'day' : 'week'} to see it.{view === 'days' ? ` Weeks start on Monday.${due.size ? ' A dot marks a goal’s due date.' : ''}` : ''}</T> : <T v="small">Tap a day to see it.</T>}
-        {!premium ? (
+      </View>
+      {!premium ? (
+        <View style={{ paddingTop: 12 }}>
           <Locked text="See every day and week of your year in colour, by habit, energy or steps." reason="See your whole year in colour." />
-        ) : null}
-      </Card>
-      {premium && year === set.year ? <GoalsYear set={set} /> : null}
-      {premium && year !== set.year && !set.sample && set.goals.length ? <T v="small" style={{ textAlign: 'center' }}>Goals are kept for your current plan year.</T> : null}
+        </View>
+      ) : null}
     </>
   );
 }

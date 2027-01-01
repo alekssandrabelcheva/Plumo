@@ -712,7 +712,7 @@ export function yearModel(set, days, year, by, t = today()) {
   if (!started) summary = `${year} hasn’t started yet.`;
   else if (by.kind === 'habits' && !set.habits.length) summary = 'No habits yet. Add one, or colour your year by energy or steps.';
   else if (!firstLoggedDay(days)) summary = 'Your year fills in as you log. Tick a habit on Today and today’s square takes colour.';
-  else if (by.kind === 'habits') summary = `All habits done on ${full} ${full === 1 ? 'day' : 'days'}, some on ${some}.` + (first.startsWith(`${year}-`) && first > `${year}-01-01` ? ` Since you started on ${fmtShort(first)}.` : '');
+  else if (by.kind === 'habits') summary = `All habits done on ${full} ${full === 1 ? 'day' : 'days'}, some on ${some}.`;
   else if (by.kind === 'habit') {
     const h = set.habits.find((x) => x.id === by.id);
     summary = `${(h && h.name) || 'This habit'}: ${full} ${full === 1 ? 'day' : 'days'} so far · longest run ${bestRun} ${bestRun === 1 ? 'day' : 'days'}.`;

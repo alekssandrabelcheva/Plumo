@@ -5,7 +5,7 @@ import { useNav, useStore } from '../store';
 import { AreaPicker, Btn, Card, RemoveBtn, Dot, Fold, Input, LinkBtn, Locked, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
-import { fmtDate, isValidIso, nid, pct, REVIEW_OPENS, reviewOpen } from '../utils';
+import { fmtDate, goalPace, goalStatus, isValidIso, nid, pct, REVIEW_OPENS, reviewOpen } from '../utils';
 
 function Vision() {
   const th = useTheme();
@@ -107,7 +107,12 @@ function GoalCard({ g }) {
         <Input style={{ flex: 1, minWidth: 0, borderBottomWidth: 0, fontFamily: F.serif, fontSize: 21 }} value={g.title} placeholder="Goal title" onChangeText={(v) => edit((x) => (x.title = v))} />
         <T v="small">{Math.round(p * 100)}%</T>
       </Row>
-      <ProgressBar value={p} color={col} />
+      {/* The small mark is an even pace from 1 January to the due date. */}
+      <View accessibilityLabel={`${Math.round(p * 100)}%. ${goalStatus(g, set.year)}.`} accessible>
+        <ProgressBar value={p} color={col} />
+        {!set.sample && p < 1 ? <View style={{ position: 'absolute', left: `${goalPace(g, set.year) * 100}%`, top: -3, width: 1.5, height: 10, backgroundColor: th.mute }} /> : null}
+      </View>
+      {!set.sample ? <T v="small">{goalStatus(g, set.year)}</T> : null}
       <Row gap={4}>
         <Step label="−" name={g.title} onPress={() => edit((x) => (x.cur = Math.max(0, Math.round((x.cur - stepBy) * 100) / 100)))} />
         <NumberField value={g.cur} onChange={(v) => edit((x) => (x.cur = v))} style={{ width: 72 }} accessibilityLabel="Current" />

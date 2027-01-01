@@ -82,3 +82,4 @@ A second team pass: user tests of the old build (4 personas), a design, a build,
 - **No stored data changed shape**, so no migration was needed.
 - Re-test (same tasks, before → after): evening log 26 taps + exact steps impossible → 7 taps, exact; catch-up of 3 days 81 taps → 22; finding a day in February 115 taps → 1.
 - Tests: `tests/e2e/year.js`, `tests/e2e/logging.js`; unit checks for the year model in `tests/utils.test.mjs`.
+- **Calmer pass (same day).** The year view lost its title, the two stacked pills and the long legend: one row holds the year (‹ 2027 ›) and Days | Weeks, days still to come are faint squares without outlines, the legend is one line ("None ■■■■ All") under the grid. Goal pace (the small mark and "On pace" / "A little behind an even pace") moved from the year view to each goal's card on Goals. Switches (Week | Year, Days | Weeks) use a soft selected state instead of a solid brown pill.

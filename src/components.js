@@ -170,9 +170,9 @@ export function Seg({ options, value, onChange, small, style, label }) {
             accessibilityLabel={o.a11y || o.label}
             aria-selected={on}
             hitSlop={{ top: 5, bottom: 5 }}
-            style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? th.fill : 'transparent' }}
+            style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? th.cell : 'transparent', borderWidth: on ? StyleSheet.hairlineWidth : 0, borderColor: th.track }}
           >
-            <Text style={{ fontFamily: F.sansMed, fontSize: small ? 13 : 14, color: on ? th.onRose : th.mute }}>{o.label}</Text>
+            <Text style={{ fontFamily: on ? F.sansMed : F.sans, fontSize: small ? 13 : 14, color: on ? th.ink : th.mute }}>{o.label}</Text>
           </Pressable>
         );
       })}
