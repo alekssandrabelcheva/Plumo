@@ -1,7 +1,7 @@
 # Plumo
 
 Plumo is a personal 2027 life-planner app for iPhone and Android, built with Expo (React Native, SDK 58).
-Your planner data stays on your phone. The AI coaches are optional.
+Your planner lives on your phone, with a backup and sync that is encrypted on the phone before upload (free on every plan). The AI coaches are optional.
 
 ## Run it on your phone
 
@@ -47,6 +47,8 @@ Set in `src/config.js`:
 3. Give the server `SUPABASE_URL`, `SUPABASE_ANON_KEY` (checks sign-in tokens) and `SUPABASE_SERVICE_ROLE_KEY`
    (secret, server only; used only to delete accounts, which Apple requires for any app with sign-up).
 4. Set your real Terms and Privacy Policy links: `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_PRIVACY_URL`.
+5. Backup and sync: in the Supabase SQL editor, run `supabase/backups.sql` once. It creates the `backups`
+   table (one encrypted row per account, row-level security, deleted with the account).
 
 ## Go live: subscriptions (App Store, Google Play, RevenueCat)
 
@@ -101,6 +103,7 @@ Change the bundle id `com.yourname.plumo` in `app.json` first.
 - `App.js`: fonts, providers, header and tabs
 - `src/config.js`: prices, free-plan limits, keys and links
 - `src/auth.js`, `src/billing.js`: sign-up (Supabase) and subscriptions (RevenueCat), each with a preview mode
+- `src/vault.js`, `src/sync.js`, `src/merge.js`, `src/backupFile.js`, `src/screens/Backup.js`: encrypted backup and sync, backup file
 - `src/store.js`: planner data per account in AsyncStorage (`plumo.data.<user id>`), saved 400 ms after a change
 - `src/utils.js`: dates (always local, never `toISOString()`), defaults, `migrate()` / `norm()`, stats, medals
 - `src/components.js`: shared UI

@@ -37,3 +37,11 @@ On web the Undo bar lasts 20 s, not 6 s (React Native Web always reports a scree
 
 Other scripts: `scripts/build-preview.sh` (hosted preview build), `scripts/marketing-screenshots.js` (retakes the
 marketing screenshots as PNG into `marketing/img/`; convert to WebP afterwards).
+
+## Backup and sync
+
+- `node tests/e2e/backup.js <shots>`: sign-up creates an encrypted backup (nothing readable uploaded),
+  a "new phone" gets everything back after sign-in, recovery code after a password reset, turning
+  backup on for an existing account, backup file save/restore with Undo, account deletion.
+- `cp src/merge.js tests/merge-copy.mjs && node tests/merge.test.mjs`: merge rules (newest change wins
+  per day and for the settings; days are never deleted).

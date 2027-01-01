@@ -53,3 +53,20 @@ Reports: kept in the session scratchpad only; the handoff doc summarises them.
   friendly text (see README).
 - Android back button, midnight rollover, no logging future days, contrast (grey #76685f, filled
   buttons #7c4434), screen-reader roles/labels.
+
+## Backup and sync (1 January 2027)
+
+Free for everyone. The planner (journal included) is encrypted on the phone before upload.
+- `src/vault.js`: random data key (XChaCha20-Poly1305); the key is locked with the password
+  (scrypt N=2^15) and with a 20-character recovery code. Only locked copies and ciphertext upload.
+- `src/sync.js` + `src/merge.js`: one row per account in Supabase `backups` (`supabase/backups.sql`,
+  run once; row-level security; deleted with the account). Each phone merges: newest change wins
+  for the settings and for each day (`plumo.stamps.<uid>`); writes check `rev` so phones never
+  overwrite each other. Uploads 4 s after changes, on leaving the app and every 2 minutes.
+- The sign-in password is held in memory only (`rememberPassword`) to unlock or create the backup.
+  After a password reset, the recovery code unlocks it once and it is re-locked with the new password.
+- `src/screens/Backup.js`: Backup page (status, recovery code, backup file), the "Welcome back" unlock
+  screen on a new phone, and the reminder card on Today. Backup file = plain JSON (`src/backupFile.js`).
+- Preview mode keeps the "server" copy in `plumo.previewCloud.<uid>` so the flow can be tried.
+- Honest limit: Supabase sees the password at sign-in (as any password login does), so the
+  encryption protects the stored data, not against someone running the sign-in server.

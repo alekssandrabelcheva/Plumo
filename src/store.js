@@ -10,9 +10,13 @@ export const dataKey = (uid) => `plumo.data.${uid}`;
 // Each year's days are saved under their own key, so no single entry grows past
 // Android's per-entry limit after a few years of journaling.
 export const daysKey = (uid, year) => `plumo.days.${uid}.${year}`;
+// When the settings and each day last changed on this phone, used to merge with the backup.
+// Kept apart from the planner itself, so the planner's saved shape is unchanged.
+export const stampsKey = (uid) => `plumo.stamps.${uid}`;
 export async function removeAccountData(uid) {
   const keys = await AsyncStorage.getAllKeys();
-  const mine = keys.filter((k) => k === dataKey(uid) || k.startsWith(`plumo.days.${uid}.`) || k === `plumo.previewPremium.${uid}`);
+  const exact = [dataKey(uid), stampsKey(uid), `plumo.previewPremium.${uid}`, `plumo.vault.${uid}`, `plumo.sync.${uid}`, `plumo.previewCloud.${uid}`];
+  const mine = keys.filter((k) => exact.includes(k) || k.startsWith(`plumo.days.${uid}.`));
   if (mine.length) await AsyncStorage.multiRemove(mine);
 }
 
@@ -31,6 +35,11 @@ export function StoreProvider({ children, uid }) {
   const dirty = useRef(false);
   // What each year's days looked like when last written, so unchanged years aren't rewritten.
   const written = useRef({});
+  const stamps = useRef({ setT: 0, dayT: {} });
+  // True when this phone had no planner for this account (a new phone, or a fresh sign-up).
+  const [fresh, setFresh] = useState(false);
+  // Goes up after every save, so backup knows there is something new to upload.
+  const [saves, setSaves] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -45,6 +54,15 @@ export function StoreProvider({ children, uid }) {
             await AsyncStorage.removeItem(LEGACY_KEY);
           }
         }
+        const rawStamps = await AsyncStorage.getItem(stampsKey(uid));
+        if (rawStamps) {
+          const st = JSON.parse(rawStamps);
+          stamps.current = { setT: Number(st.setT) || 0, dayT: st.dayT && typeof st.dayT === 'object' ? st.dayT : {} };
+        } else if (raw) {
+          // Saved before stamps existed: older than any change made from now on.
+          stamps.current = { setT: 1, dayT: {} };
+        }
+        if (alive) setFresh(!raw);
         if (raw) {
           const parsed = JSON.parse(raw);
           const days = parsed && parsed.days && typeof parsed.days === 'object' ? { ...parsed.days } : {};
@@ -111,9 +129,11 @@ export function StoreProvider({ children, uid }) {
       if (written.current[y] !== json) pairs.push([daysKey(uid, y), json]);
     });
     pairs.push([keyRef.current, JSON.stringify({ v: 2, set, years })]);
+    pairs.push([stampsKey(uid), JSON.stringify(stamps.current)]);
     AsyncStorage.multiSet(pairs)
       .then(() => {
         written.current = nextWritten;
+        setSaves((n) => n + 1);
       })
       .catch(() => {
         // Try again shortly; nothing is lost while the app stays open.
@@ -134,7 +154,10 @@ export function StoreProvider({ children, uid }) {
   }, [flush]);
 
   const commit = useCallback(
-    (fn) => {
+    (fn, stamp) => {
+      const now = Date.now();
+      if (stamp === 'set') stamps.current.setT = now;
+      else if (stamp) stamps.current.dayT = { ...stamps.current.dayT, [stamp]: now };
       setData((prev) => {
         const next = fn(prev);
         latest.current = next;
@@ -171,7 +194,7 @@ export function StoreProvider({ children, uid }) {
         const s = clone(prev.set);
         fn(s);
         return { ...prev, set: s };
-      }),
+      }, 'set'),
     [commit]
   );
 
@@ -194,8 +217,8 @@ export function StoreProvider({ children, uid }) {
         const s = clone(prev.set);
         fn(s);
         return { ...prev, set: s };
-      });
-      setUndo({ label, restore: () => commit((prev) => ({ ...prev, set: before })) });
+      }, 'set');
+      setUndo({ label, restore: () => commit((prev) => ({ ...prev, set: before }), 'set') });
       // Longer when a screen reader is on, so there's time to reach the Undo button.
       undoTimer.current = setTimeout(clearUndo, readerOn.current ? 20000 : 6000);
     },
@@ -213,13 +236,50 @@ export function StoreProvider({ children, uid }) {
         const d = clone(getDay(prev.days, date));
         fn(d);
         return { ...prev, days: { ...prev.days, [date]: d } };
-      }),
+      }, date),
     [commit]
   );
 
+  // For backup: the planner plus when each part last changed.
+  const snapshot = useCallback(() => {
+    const cur = latest.current;
+    return { set: cur.set, days: cur.days, setT: stamps.current.setT, dayT: { ...stamps.current.dayT } };
+  }, []);
+
+  // Takes in what came from the backup (already merged), keeping its stamps.
+  const applyMerged = useCallback(
+    (m) => {
+      if (undoTimer.current) clearUndo();
+      stamps.current = { setT: m.setT || 0, dayT: { ...(m.dayT || {}) } };
+      commit(() => ({ set: migrate(m.set), days: m.days }));
+      setFresh(false);
+    },
+    [commit, clearUndo]
+  );
+
+  // Replaces the whole planner (restoring a backup file), with Undo.
+  const replaceAll = useCallback(
+    (label, next) => {
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+      const before = latest.current;
+      const now = Date.now();
+      const stampAll = (d) => {
+        stamps.current = { setT: now, dayT: Object.fromEntries(Object.keys(d.days).map((k) => [k, now])) };
+      };
+      stampAll(next);
+      commit(() => ({ set: migrate(next.set), days: next.days }));
+      setUndo({ label, restore: () => { stampAll(before); commit(() => before); } });
+      undoTimer.current = setTimeout(clearUndo, readerOn.current ? 20000 : 6000);
+    },
+    [commit, clearUndo]
+  );
+
   const value = useMemo(
-    () => (data ? { set: data.set, days: data.days, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving } : null),
-    [data, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving]
+    () =>
+      data
+        ? { uid, set: data.set, days: data.days, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving, snapshot, applyMerged, replaceAll, fresh, saves, flush }
+        : null,
+    [data, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving, snapshot, applyMerged, replaceAll, fresh, saves, flush, uid]
   );
 
   if (loadError) return <LoadError onRetry={() => { setLoadError(false); setAttempt((n) => n + 1); }} />;

@@ -28,7 +28,7 @@ export function Card({ children, onPress, style }) {
   const base = [styles.card, { borderTopColor: th.line }, style];
   if (!onPress) return <View style={base}>{children}</View>;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>
       {children}
     </Pressable>
   );

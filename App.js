@@ -21,6 +21,8 @@ import Paywall from './src/screens/Paywall';
 import Auth from './src/screens/Auth';
 import Edit from './src/screens/Edit';
 import Customise from './src/screens/Customise';
+import Backup, { SyncGate } from './src/screens/Backup';
+import { SyncProvider } from './src/sync';
 import Welcome from './src/screens/Welcome';
 import Review from './src/screens/Review';
 import { addDays, reviewDue, today } from './src/utils';
@@ -28,7 +30,7 @@ import { AUTH_MODE, AuthProvider, useAuth } from './src/auth';
 import { BILLING_MODE, BillingProvider } from './src/billing';
 import { PREVIEW_ALLOWED } from './src/config';
 
-const SCREENS = { Today, Week, Goals, Journal, Coaches, Account, Premium: Paywall, Edit, Customise, Review };
+const SCREENS = { Today, Week, Goals, Journal, Coaches, Account, Premium: Paywall, Edit, Customise, Review, Backup };
 // Pages with their own top bar and Save button.
 const SHEETS = ['Edit', 'Customise'];
 
@@ -238,9 +240,13 @@ function Gate() {
   if (!user) return <Auth />;
   return (
     <StoreProvider key={user.id} uid={user.id}>
-      <NavProvider>
-        <SafeShell />
-      </NavProvider>
+      <SyncProvider>
+        <SyncGate>
+          <NavProvider>
+            <SafeShell />
+          </NavProvider>
+        </SyncGate>
+      </SyncProvider>
     </StoreProvider>
   );
 }

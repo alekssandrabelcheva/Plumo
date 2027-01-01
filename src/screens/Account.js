@@ -4,6 +4,7 @@ import { useTheme } from '../theme';
 import { useAuth } from '../auth';
 import { useBilling } from '../billing';
 import { removeAccountData, useNav, useStore } from '../store';
+import { statusLine, useSync } from '../sync';
 import { LINKS } from '../config';
 import { Btn, Card, ConfirmLink, Input, LinkBtn, Row, Screen, T } from '../components';
 
@@ -11,8 +12,9 @@ export default function Account() {
   const th = useTheme();
   const { user, mode, signOut, updateName, deleteAccount } = useAuth();
   const { premium, plan, plans, restore, manageUrl, mode: billMode, endPreview } = useBilling();
-  const { openPaywall } = useNav();
-  const { stopSaving } = useStore();
+  const { openPaywall, open } = useNav();
+  const { stopSaving, flush } = useStore();
+  const sync = useSync();
   const [name, setName] = useState(user.name);
   const [msg, setMsg] = useState('');
   useEffect(() => setName(user.name), [user.name]);
@@ -78,10 +80,18 @@ export default function Account() {
         {msg ? <T v="label" c={th.danger}>{msg}</T> : null}
       </Card>
 
+      <Card onPress={() => open('Backup')}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T v="h3">Backup and sync</T>
+          <T v="med" c={th.deep}>Open →</T>
+        </Row>
+        <T v="small">{statusLine(sync.status)} Locked with your password before it leaves this phone. Save a backup file there too.</T>
+      </Card>
+
       <Card>
         <T v="h3">Your data</T>
         <T v="small">
-          Your planner, journal and gratitude are stored on this phone. Your account holds only your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to Anthropic, the company that runs the AI. Your journal, gratitude and year review never leave your phone.
+          Your planner, journal and gratitude are kept on this phone and, with backup on, in an encrypted copy that can’t be read without your password or recovery code. Your account holds your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to Anthropic, the company that runs the AI. Your journal, gratitude and year review are never sent to a coach.
         </T>
         <Row gap={18} style={{ flexWrap: 'wrap' }}>
           <LinkBtn title="Privacy Policy" onPress={() => Linking.openURL(LINKS.privacy)} color={th.mute} />
@@ -90,9 +100,18 @@ export default function Account() {
       </Card>
 
       <Card>
-        <Btn title="Sign out" onPress={signOut} style={{ alignSelf: 'flex-start' }} />
+        <Btn
+          title="Sign out"
+          onPress={async () => {
+            // Upload the latest changes first (gives up after a few seconds if offline).
+            flush();
+            await Promise.race([sync.syncNow(), new Promise((r) => setTimeout(r, 4000))]);
+            signOut();
+          }}
+          style={{ alignSelf: 'flex-start' }}
+        />
         <T v="small">
-          Deleting your account removes your name, email and sign-in, and this account’s planner on this phone, for good.
+          Deleting your account removes your name, email and sign-in, your backup, and this account’s planner on this phone, for good.
           {premium ? ' It doesn’t cancel your subscription: cancel that in your store account first.' : ''}
         </T>
         <ConfirmLink
@@ -103,6 +122,7 @@ export default function Account() {
               const uid = user.id;
               // Once the account is deleted, wipe its planner from this phone and save nothing more.
               await deleteAccount(async () => {
+                sync.stop();
                 stopSaving();
                 await removeAccountData(uid).catch(() => {});
               });

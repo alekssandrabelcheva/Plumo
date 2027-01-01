@@ -4,6 +4,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, useTheme } from '../theme';
 import { friendlyAuthError, useAuth } from '../auth';
+import { rememberPassword } from '../sync';
 import { LINKS } from '../config';
 import { Btn, Input, LinkBtn, T } from '../components';
 
@@ -37,6 +38,8 @@ export default function Auth() {
     setErr('');
     setInfo('');
     try {
+      // Kept in memory for a moment so the backup can be unlocked without asking again.
+      if (view !== 'reset') rememberPassword(password);
       if (view === 'signup') {
         const r = await signUp({ name, email, password });
         if (r && r.needsConfirm) {
@@ -49,6 +52,7 @@ export default function Auth() {
         setInfo(mode === 'live' ? 'If there’s an account for that email, a reset link is on its way.' : 'Preview mode: no email is sent.');
       }
     } catch (e) {
+      rememberPassword(null);
       setErr(friendlyAuthError(e));
     } finally {
       setBusy(false);
@@ -113,8 +117,8 @@ export default function Auth() {
             <Text style={{ fontFamily: F.sans, fontSize: 12, lineHeight: 17, color: th.mute }}>
               By creating an account you agree to the{' '}
               <Text style={{ color: th.deep }} onPress={() => Linking.openURL(LINKS.terms)}>Terms</Text> and{' '}
-              <Text style={{ color: th.deep }} onPress={() => Linking.openURL(LINKS.privacy)}>Privacy Policy</Text>. Your planner and
-              journal stay on your phone.
+              <Text style={{ color: th.deep }} onPress={() => Linking.openURL(LINKS.privacy)}>Privacy Policy</Text>. Your planner is
+              backed up locked with your password, so only you can read it.
             </Text>
           </>
         ) : view === 'signin' ? (

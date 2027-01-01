@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { areaColor, F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
+import { BackupNudge } from './Backup';
 import { AreaDot, Btn, Card, DateNav, Input, LinkBtn, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { activeTrackers, activityStreak, addDays, daysSince, fmtDay, getDay, isDue, overdue, thousands, today, yearInfo } from '../utils';
 
@@ -215,6 +216,7 @@ export default function Today() {
           {st} {st === 1 ? 'day' : 'days'} in a row
         </T>
       ) : null}
+      {isToday ? <BackupNudge /> : null}
 
       <Section title="Habits" right={<T v="small">{set.habits.filter((h) => log.h[h.id]).length} of {set.habits.length}</T>}>
         {set.habits.length === 0 ? (

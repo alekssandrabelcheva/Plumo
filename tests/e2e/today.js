@@ -34,7 +34,7 @@ run('today', async () => {
   // Calm mind on Today: tick only, no add/remove.
   assert.equal(await p.getByPlaceholder('Add a calm moment…').count(), 0); assert.equal(await p.getByLabel('Remove Five slow breaths').count(), 0);
   assert.equal(await p.getByText(/in a row/).count(), 0, 'no streak line at 0');
-  await p.getByLabel('Five slow breaths').click(); await p.getByText('1 of 3').waitFor();
+  await p.getByLabel('Five slow breaths').click(); await p.getByText('1 of 3', { exact: true }).waitFor();
   await p.getByText('1 day in a row', { exact: true }).waitFor();
   console.log('✓ section order; calm mind is tick-only on Today; streak line only once there is activity ("1 day in a row")');
 

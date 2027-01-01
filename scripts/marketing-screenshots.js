@@ -31,6 +31,7 @@ function iso(d){const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-
       localStorage.setItem('plumo.previewAccount', JSON.stringify({ id: 'local-s', name: 'Ana', email: 'a@e.st', pw: 'x', signedIn: true }));
       localStorage.setItem('plumo.previewPremium.local-s', JSON.stringify({ plan: 'yearly' }));
       localStorage.setItem('plumo.data.local-s', JSON.stringify({ set: s, days: d }));
+      localStorage.setItem('plumo.vault.local-s', JSON.stringify({ dk: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', code: 'SAMPL-E0000-00000-00000', codeSaved: true }));
     }, [set, days]);
     await p.reload(); await p.getByText('Year of').waitFor(); await p.waitForTimeout(500);
     const out = (n) => require('path').join(__dirname, '..', 'marketing', 'img', `${n}-${scheme}.png`);

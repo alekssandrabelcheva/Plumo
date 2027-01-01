@@ -132,7 +132,7 @@ export default function Review() {
       <Card>
         <View style={{ gap: 4 }}>
           <T v="h3">Reflect</T>
-          <T v="small">Private: these stay on your phone, like your journal.</T>
+          <T v="small">Private, like your journal: never sent to a coach, and locked in your backup.</T>
         </View>
         {REVIEW_QUESTIONS.map((q) => (
           <View key={q.id} style={{ gap: 6 }}>

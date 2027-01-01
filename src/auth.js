@@ -23,6 +23,7 @@ function client() {
   }
   return supabase;
 }
+export const getSupabase = client;
 
 const toUser = (u) => (u ? { id: u.id, email: u.email, name: (u.user_metadata && u.user_metadata.name) || '' } : null);
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -117,6 +118,19 @@ export function AuthProvider({ children }) {
     setUser({ id: acc.id, email: acc.email, name: acc.name });
   }, []);
 
+  // Checks the password of the signed-in person (to lock the backup with it).
+  const checkPassword = useCallback(async (password) => {
+    if (!user) return false;
+    if (AUTH_MODE === 'live') {
+      const { error } = await client().auth.signInWithPassword({ email: user.email, password });
+      if (error && /network|fetch/i.test(String(error.message))) throw error;
+      return !error;
+    }
+    const raw = await AsyncStorage.getItem(PREVIEW_KEY);
+    const acc = raw ? JSON.parse(raw) : null;
+    return !!acc && acc.pw === password;
+  }, [user]);
+
   const resetPassword = useCallback(async (email) => {
     email = email.trim().toLowerCase();
     if (!emailOk(email)) throw new Error('Enter the email you signed up with.');
@@ -179,8 +193,8 @@ export function AuthProvider({ children }) {
   }, [token]);
 
   const value = useMemo(
-    () => ({ user, ready, mode: AUTH_MODE, signUp, signIn, signOut, resetPassword, updateName, deleteAccount, token }),
-    [user, ready, signUp, signIn, signOut, resetPassword, updateName, deleteAccount, token]
+    () => ({ user, ready, mode: AUTH_MODE, signUp, signIn, signOut, resetPassword, updateName, deleteAccount, token, checkPassword }),
+    [user, ready, signUp, signIn, signOut, resetPassword, updateName, deleteAccount, token, checkPassword]
   );
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

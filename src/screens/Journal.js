@@ -35,7 +35,7 @@ export default function Journal() {
         <T v="h3">Gratitude</T>
         <Input multiline placeholder="Three small things I'm grateful for…" value={log.gr} onChangeText={(v) => updateDay(journalDay, (d) => (d.gr = v))} />
         <T v="h3">Journal</T>
-        <Input multiline style={{ minHeight: 160 }} placeholder="Write freely. This never leaves your phone." value={log.jr} onChangeText={(v) => updateDay(journalDay, (d) => (d.jr = v))} />
+        <Input multiline style={{ minHeight: 160 }} placeholder="Write freely. Only you can read this." value={log.jr} onChangeText={(v) => updateDay(journalDay, (d) => (d.jr = v))} />
       </Card>
 
       <Card>
