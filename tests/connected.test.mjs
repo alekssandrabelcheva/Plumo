@@ -1,7 +1,7 @@
 // Run: tests/unit.sh (copies the pure modules next to this file first)
 import assert from 'node:assert/strict';
 import { dayList, healthChanges, healthFilled, healthShare, minutesByDay, sleepByDay, toTrackerValues, utcStamp } from './tmp/healthMath.mjs';
-import { cleanReminders, dayDone, latestOnly, planReminders, reminderText, shiftTime } from './tmp/reminderPlan.mjs';
+import { cleanReminders, clockTime, tappedDay, dayDone, latestOnly, planReminders, reminderText, shiftTime } from './tmp/reminderPlan.mjs';
 import { migrate, today, addDays } from './tmp/utils.mjs';
 import { askCoach, buildContext } from './tmp/coach.mjs';
 
@@ -107,6 +107,19 @@ ok('30 days planned; past times skipped; evening quiet when today is done', () =
   assert.doesNotMatch(JSON.stringify(plan), /Stretch|Read\b/, 'no habit names on the lock screen');
   assert.equal(planReminders({ morning: { on: false }, evening: { on: false } }, set, {}, noon).length, 0);
 });
+ok('an evening reminder after midnight is about the evening before', () => {
+  const set = migrate({ onboarded: true, habits: [{ id: 'a', name: 'Stretch' }, { id: 'b', name: 'Read' }] });
+  const t = today(); const [y, mo, d] = t.split('-').map(Number); const s = { evening: { on: true, h: 0, m: 15 } };
+  const done = { h: { a: true, b: true } }; const noon = new Date(y, mo - 1, d, 12); const after = new Date(y, mo - 1, d, 0, 5);
+  let plan = planReminders(s, set, {}, noon); assert.equal(plan[0].date, t); assert.equal(plan[0].at.getDate(), new Date(y, mo - 1, d + 1).getDate());
+  assert.equal(planReminders(s, set, { [t]: done }, noon)[0].date, addDays(t, 1), 'quiet when the day is filled in');
+  const yday = addDays(t, -1);
+  plan = planReminders(s, set, { [yday]: { h: { a: true } } }, after); assert.equal(plan[0].date, yday); assert.equal(plan[0].body, '1 habit still open.');
+  assert.equal(planReminders(s, set, { [yday]: done }, after)[0].date, t); assert(planReminders({ ...s, morning: { on: true, h: 8, m: 0 } }, set, {}, after).length <= 60);
+  const data = { plumo: 'evening', date: yday };
+  assert.equal(tappedDay(data, after, t), yday); assert.equal(tappedDay(data, noon, t), t); assert.equal(tappedDay({ plumo: 'morning', date: yday }, after, t), t); assert.equal(tappedDay(undefined, after, t), t);
+  assert.deepEqual(clockTime(new Date(2027, 2, 9, 21, 5)), { year: 2027, month: 3, day: 9, hour: 21, minute: 5 });
+});
 ok('reminders and coaches follow what is planned', () => {
   const t = today(); const wd = (new Date().getDay() + 6) % 7; const from = addDays(t, -30);
   const H = (b) => migrate({ onboarded: true, habits: [{ id: 'a', name: 'Stretch' }, { id: 'c', name: 'Walk' }, { id: 'b', name: 'Run', plan: { [from]: b } }] });
@@ -116,7 +129,7 @@ ok('reminders and coaches follow what is planned', () => {
   assert.equal(dayDone(H({ kind: 'days', days: [wd] }), done, t), false);
   assert.equal(reminderText('evening', paused, half, t, t).body, '1 habit still open.');
   const none = migrate({ onboarded: true, habits: [{ id: 'b', name: 'Run', plan: { [from]: { kind: 'every', off: true } } }] });
-  assert.equal(dayDone(none, {}, t), false); assert.equal(reminderText('evening', none, {}, t, t).body, 'A minute to look back before bed.');
+  assert.equal(dayDone(none, {}, t), false); assert.equal(dayDone(none, { [t]: { jr: 'A good day' } }, t), true, 'no habits planned: writing counts'); assert.equal(reminderText('evening', none, {}, t, t).body, 'A minute to look back before bed.');
   assert.match(buildContext(H({ kind: 'times', n: 3 }), {}), /- Run: 0 \(3 times a week\)/); assert.match(buildContext(paused, {}), /- Run: 0 \(paused\)/);
 });
 ok('don’t forget: in the reminders, never sent to the coaches', () => {

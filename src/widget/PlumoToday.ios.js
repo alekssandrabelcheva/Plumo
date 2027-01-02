@@ -11,6 +11,9 @@ function PlumoTodayLayout(props, env) {
   const taps = props.taps || {};
   const items = (props.items || []).map((x) => ({ ...x, on: x.id in taps ? !!Number(taps[x.id]) : !!Number(x.on) }));
   const left = items.length ? items.filter((x) => !x.on).length : props.left;
+  const two = (n) => String(n).padStart(2, '0');
+  // The phone's own date at the moment of a tick.
+  const date = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
   const openFirst = (list) => [...list.filter((x) => !x.on), ...list.filter((x) => x.on)];
 
   const title = (text, side) => (
@@ -22,7 +25,7 @@ function PlumoTodayLayout(props, env) {
   );
   // The whole row can be tapped: a circle alone is too small for a thumb.
   const row = (x) => (
-    <Button key={x.id} target={x.id} onPress={() => ({ taps: { ...taps, [x.id]: x.on ? 0 : 1 } })}
+    <Button key={x.id} target={x.id} onPress={() => ({ taps: { ...taps, [x.id]: x.on ? 0 : 1 }, when: { ...(props.when || {}), [x.id]: date() } })}
       modifiers={[buttonStyle('plain'), accessibilityLabel(x.t), accessibilityValue(x.on ? 'Ticked' : 'Not ticked')]}>
       <HStack spacing={8} modifiers={[frame({ maxWidth: 9999, height: 34, alignment: 'leading' }), contentShape(shapes.rectangle())]}>
         <Image systemName={x.on ? 'checkmark.circle.fill' : 'circle'} size={19} color={x.on ? c.fill : c.edge} />

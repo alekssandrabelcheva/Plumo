@@ -85,10 +85,10 @@ function mock() {
         Object.keys(users).forEach((e) => users[e].id === id && delete users[e]);
         return j(200, {});
       }
-      // supabase/account-exists.sql
-      if (at === 'POST /rest/v1/rpc/account_exists') {
+      // supabase/account-deleted.sql
+      if (at === 'POST /rest/v1/rpc/account_deleted') {
         if (log.existsDown) return j(404, { code: 'PGRST202', message: 'Could not find the function' });
-        return j(200, Object.values(users).some((x) => x.id === body.account));
+        return j(200, log.deleted.includes(body.account) && !Object.values(users).some((x) => x.id === body.account));
       }
       if (url.pathname === '/rest/v1/backups') {
         // Row-level security: without a sign-in there is simply nothing to see.

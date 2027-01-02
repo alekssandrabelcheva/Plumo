@@ -344,6 +344,11 @@ export function habitWeekText(w, thisWeek) {
   return w.of ? `${w.done} of ${w.of} planned ${w.of === 1 ? 'day' : 'days'}` : 'Nothing yet';
 }
 
+// Goes up with every change to the shape of Settings or DayLog. It is saved with the backup, so a phone with an
+// older Plumo leaves a newer backup alone instead of dropping what it doesn't know (see sync.js).
+// 2: a year keeps its statement, visions and milestones.
+export const DATA_VERSION = 2;
+
 // Fills in anything missing so data saved by older versions still opens.
 // Extend this whenever the shape of Settings changes.
 export function migrate(input) {
@@ -372,6 +377,9 @@ export function migrate(input) {
       goals: arr(r.goals) ? r.goals.filter(obj) : [],
       planWord: str(r.planWord), // that year's word, kept with the review
       habits: arr(r.habits) ? r.habits.filter((h) => obj(h) && typeof h.id === 'string' && typeof h.name === 'string') : [], // and its habits
+      // Its statement and visions came later: years kept before have none.
+      statement: str(r.statement),
+      vision: arr(r.vision) ? r.vision.filter((v) => obj(v) && typeof v.id === 'string' && str(v.t).trim()).map((v) => ({ id: v.id, name: str(v.name), t: v.t })) : [],
     };
   }
   s.word = str(s.word);
@@ -792,17 +800,34 @@ export function ownGoals(s) {
   return s.sample ? s.goals.filter((g) => g.cur > 0 || g.ms.some((m) => m.d)) : s.goals;
 }
 
+// Goals still being worked on. The free plan counts these: reaching a goal makes room for the next one.
+export const goalReached = (g) => g.target > 0 && g.cur >= g.target;
+export const openGoals = (s) => ownGoals(s).filter((g) => !goalReached(g));
+
+// The week the check-in on the Week page asks about. On Monday and Tuesday that's the week that just ended,
+// if something was logged in it and its check-in is still empty.
+export function checkinWeek(set, days, t = today()) {
+  const mon = monday(t);
+  const last = addDays(mon, -7);
+  const c = set.checkins[last];
+  const empty = !c || (!c.mood && !`${c.good}${c.hard}${c.next}`.trim());
+  return t <= addDays(mon, 1) && empty && weekDates(last).some((d) => active(getDay(days, d))) ? last : mon;
+}
+
 // Example goals are replaced by the first goal of your own; the ones you started stay.
 export function dropExamples(s) {
   s.goals = ownGoals(s);
   s.sample = false;
 }
 
-// Keeps how a year ended (its goals and word) with its review, before the next year's plan takes over.
+// Keeps how a year ended (its goals, word, statement and visions) with its review, before the next year's plan takes over.
 export function keepYear(s) {
   const r = s.reviews[s.year] || { answers: {}, word: '', snooze: null, done: false, goals: [] };
-  if (!s.sample) r.goals = s.goals.map((g) => ({ title: g.title, cur: g.cur, target: g.target, unit: g.unit }));
+  if (!s.sample) r.goals = s.goals.map((g) => ({ title: g.title, cur: g.cur, target: g.target, unit: g.unit, ms: (g.ms || []).map((m) => ({ t: m.t, d: m.d })) }));
   r.planWord = s.word;
+  r.statement = s.statement;
+  const named = (id) => (s.areas.find((a) => a.id === id) || { name: '' }).name;
+  r.vision = Object.keys(s.vision).filter((id) => String(s.vision[id] || '').trim()).map((id) => ({ id, name: named(id), t: s.vision[id] }));
   r.habits = s.habits.map((h) => ({ id: h.id, name: h.name, area: h.area }));
   s.reviews[s.year] = r;
 }

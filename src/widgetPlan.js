@@ -1,8 +1,9 @@
 // What the home screen widget shows, and what was ticked on it (no phone APIs, so it can be unit tested).
 // The phone keeps one entry per day, made ahead, so the list is right each morning without opening Plumo.
 // A tick on the widget is written into that day's entry as taps: { id: 1 or 0 }. Plumo puts taps into the
-// planner the next time it opens. Numbers instead of true/false, and no nulls: the phone's storage is picky.
-import { addDays, getDay, habitsFor, keepFor, parse, today } from './utils';
+// planner the next time it opens. Next to them, when: { id: 'YYYY-MM-DD' } is the phone's own date at each tick, because the
+// entries change at midnight where Plumo was last open, which is another moment after a flight. Numbers instead of true/false, and no nulls: the phone's storage is picky.
+import { addDays, getDay, habitsFor, isValidIso, keepFor, parse, today } from './utils';
 
 export const WIDGET_DAYS = 14;
 
@@ -37,9 +38,16 @@ export function planWidget({ uid, set, days, colours, names, t = today() }) {
 export function readTaps(entries, uid, t = today()) {
   return (entries || [])
     .map((e) => (e && e.props) || {})
-    .filter((p) => p.uid === uid && typeof p.day === 'string' && p.day <= t && p.taps)
-    .sort((a, b) => (a.day < b.day ? -1 : 1))
-    .flatMap((p) => Object.keys(p.taps).map((id) => ({ day: p.day, id, on: !!Number(p.taps[id]) })));
+    .filter((p) => p.uid === uid && typeof p.day === 'string' && p.taps)
+    .flatMap((p) => Object.keys(p.taps).map((id) => {
+      const on = !!Number(p.taps[id]);
+      const own = p.when && isValidIso(p.when[id]) ? p.when[id] : p.day;
+      // A tick belongs to the day it was made, never a later one. Unticking is about the list that was shown.
+      const day = on ? (own < t ? own : t) : p.day;
+      return { day, id, on };
+    }))
+    .filter((x) => x.day <= t)
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
 // One tick, put into a day's log or the list. Each returns false when there's nothing to change.

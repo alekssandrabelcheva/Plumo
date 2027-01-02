@@ -131,6 +131,16 @@ export function SyncGate({ children }) {
       </>
     );
   }
+  if (sync.firstCheck === 'done' && store.fresh && sync.status.state === 'update') {
+    return full(
+      <>
+        <Text style={{ fontFamily: F.serif, fontSize: 30, color: th.ink }}>Update Plumo first</Text>
+        <T mute>Your planner was saved by a newer version of the app. Update Plumo on this phone, then open it again.</T>
+        <Btn kind="fill" title="Try again" onPress={sync.retryFirstCheck} style={{ alignSelf: 'flex-start' }} />
+        <LinkBtn title="Start without it for now" color={th.mute} onPress={sync.skipFirstCheck} />
+      </>
+    );
+  }
   if (sync.firstCheck === 'done' && store.fresh && sync.status.state === 'locked') {
     return (
       <Screen>
@@ -162,6 +172,9 @@ export function BackupNudge() {
   } else if (st === 'off') {
     text = 'Back up your planner, so it’s safe if you lose or change your phone.';
     action = 'Turn on backup';
+  } else if (st === 'update') {
+    text = 'Your backup was saved by a newer Plumo. Update the app on this phone to keep backing up.';
+    action = 'See backup';
   } else if ((st === 'error' || st === 'offline') && sync.status.at && Date.now() - sync.status.at > 3 * 86400000) {
     text = `Your last backup was ${since(sync.status.at)}. Plumo keeps trying.`;
     action = 'See backup';

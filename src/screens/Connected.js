@@ -49,7 +49,12 @@ export function RemindersCard() {
           value={evening.on} onValueChange={(v) => r.update('evening', { on: v })} />
         {evening.on ? <TimeStepper label="Evening reminder" h={evening.h} m={evening.m} onChange={(t) => r.update('evening', t)} /> : null}
       </View>
-      {r.denied ? (
+      {r.denied === 'ask' ? (
+        <>
+          <Notice>Plumo may not send notifications on this phone yet.</Notice>
+          <LinkBtn title="Allow notifications" onPress={r.allow} />
+        </>
+      ) : r.denied ? (
         <>
           <Notice>Notifications are turned off for Plumo on this phone.</Notice>
           <LinkBtn title="Open Settings →" onPress={() => Linking.openSettings()} />

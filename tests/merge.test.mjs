@@ -104,4 +104,29 @@ ok('a restore uploaded late: what was written elsewhere since is kept, older day
   const r = replaceSnap(file, S({ word: 'Old', checkins: { '2027-01-04': { good: 'new' } } }, 12, { '2026-01-01': { jr: 'old' }, [d]: { jr: 'since' }, '2027-01-03': { jr: 'later' } }, { '2026-01-01': 5, [d]: 12, '2027-01-03': 13 }));
   assert.deepEqual(Object.keys(r.days).sort(), [d, '2027-01-03']); assert.match(r.days[d].jr, /since[\s\S]*file/); assert.equal(r.set.word, 'File'); assert.equal(r.set.checkins['2027-01-04'].good, 'new');
 });
+ok('the one thing: words from both phones stay, a tick and an edit combine', () => {
+  const day = (t, d = false) => ({ top: [{ t, d }, { t: '', d: false }, { t: '', d: false }] });
+  const top = (base, l, r) => merge3(base, l, r, true).top[0];
+  assert.deepEqual(top({}, day('Walk'), day('Report')), { t: 'Report; Walk', d: false });
+  assert.deepEqual(top(day('Walk'), day('Walk', true), day('Walk far')), { t: 'Walk far', d: true });
+  assert.equal(top(day('Walk'), day(''), day('Walk far')).t, 'Walk far'); assert.equal(top(day('Walk'), day(''), day('Walk')).t, '');
+  assert.deepEqual(top({}, day('Walk', true), day('Report')), { t: 'Report; Walk', d: false }, 'not done until both are');
+});
+ok('locked out by a new backup, then unlocked: everything from both phones stays', () => {
+  const plan = (x) => ({ onboarded: true, sample: false, word: 'Calm', statement: '', vision: {}, areas: [{ id: 'a1', name: 'Work', c: 0 }], habits: [{ id: 'h1', name: 'Read', area: 'a1' }], goals: [{ id: 'g1', title: 'Row', cur: 2, target: 9, ms: [] }], keep: [], people: [], calm: [], checkins: {}, reviews: {}, ...x });
+  const here = S(plan({ habits: [{ id: 'h1', name: 'Read more', area: 'a1' }, { id: 'h9', name: 'Sing', area: 'a9' }], areas: [{ id: 'a1', name: 'Work', c: 0 }, { id: 'a9', name: 'Music', c: 3 }], statement: 'Mine' }), 50, { [d]: { h: { h1: true }, jr: 'mine' } }, { [d]: 50 });
+  const there = S(plan({ habits: [{ id: 'h1', name: 'Read', area: 'a1' }, { id: 'h5', name: 'Swim', area: '' }], goals: [] }), 40, { [d]: { h: {}, jr: 'there' } }, { [d]: 60 });
+  const r = mergeSnaps(adoptPlan(here, there, true), there); const s = r.merged.set;
+  assert.deepEqual(s.habits.map((h) => `${h.name} ${h.area}`), ['Read more a1', 'Swim ', 'Sing a9']); assert.equal(s.goals[0].title, 'Row'); assert.equal(s.areas.length, 2); assert.equal(s.statement, 'Mine');
+  assert.deepEqual(r.merged.days[d], { h: { h1: true }, jr: 'there\n\nmine' }); assert.equal(r.toRemote, true);
+  const older = mergeSnaps(adoptPlan({ ...here, setT: 10 }, there, true), there).merged.set; assert.equal(older.habits[0].name, 'Read', 'the newer name wins');
+  const fresh = mergeSnaps(adoptPlan(here, { ...there, set: { ...there.set, sample: true, goals: [{ id: 'x', title: 'Example', cur: 0, ms: [] }] } }, true), there).merged.set; assert.deepEqual(fresh.goals.map((g) => g.title), ['Row'], 'examples never push out real goals');
+});
+ok('saving a page that was open while another phone changed the plan keeps both', () => {
+  const was = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  const draft = [{ id: 'a', name: 'A2' }, { id: 'c', name: 'C' }]; // renamed a, removed b
+  const now = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C2' }, { id: 'd', name: 'D' }];
+  assert.deepEqual(merge3(was, draft, now, true, 'habits').map((h) => h.name), ['A2', 'C2', 'D']);
+  assert.deepEqual(merge3(was, draft, was, true, 'habits'), draft);
+});
 console.log(`${n} merge checks passed`);

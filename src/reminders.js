@@ -6,8 +6,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNav, useStore } from './store';
-import { getDay, monday, today, weekDates } from './utils';
-import { cleanReminders, latestOnly, planReminders } from './reminderPlan';
+import { addDays, getDay, monday, today, weekDates } from './utils';
+import { cleanReminders, clockTime, latestOnly, planReminders, tappedDay } from './reminderPlan';
 
 let N = null;
 if (Platform.OS !== 'web') {
@@ -43,7 +43,7 @@ const schedule = latestOnly(async (list) => {
   await Promise.all(list.map((r) =>
     N.scheduleNotificationAsync({
       content: { title: r.title, body: r.body, data: { plumo: r.kind, date: r.date } },
-      trigger: { type: N.SchedulableTriggerInputTypes ? N.SchedulableTriggerInputTypes.DATE : 'date', date: r.at, channelId: 'reminders' },
+      trigger: Platform.OS === 'ios' ? { type: 'calendar', repeats: false, ...clockTime(r.at) } : { type: 'date', date: r.at, channelId: 'reminders' },
     })
   ));
 });
@@ -61,6 +61,15 @@ async function askPermission() {
   return next.granted || (next.ios && next.ios.status === 3) ? 'granted' : 'denied';
 }
 
+// Whether notifications are off for Plumo: false, true, or 'ask' when this phone was never asked (a new phone
+// filled from an old one's backup has the reminders but not the permission). Never asks the person anything.
+async function blocked() {
+  if (!N) return false;
+  const p = await N.getPermissionsAsync();
+  if (p.granted || (p.ios && p.ios.status === 3)) return false;
+  return p.canAskAgain ? 'ask' : true;
+}
+
 const Ctx = createContext(null);
 
 export function RemindersProvider({ children }) {
@@ -69,6 +78,7 @@ export function RemindersProvider({ children }) {
   const [settings, setSettings] = useState(null);
   const [denied, setDenied] = useState(false);
   const [day, setToday] = useState(today());
+  const [zone, setZone] = useState(new Date().getTimezoneOffset());
   const timer = useRef(null);
 
   useEffect(() => {
@@ -87,35 +97,43 @@ export function RemindersProvider({ children }) {
     if (settings) schedule(planReminders(settings, set, days)).catch(() => {});
   };
 
-  // Back from the background: check for a new day. Leaving the app: don't wait, it may be closed.
+  // Reminders are on, but notifications may have been switched off in Settings since.
+  const check = useRef(null);
+  check.current = () => {
+    if (settings && (settings.morning.on || settings.evening.on)) blocked().then(setDenied).catch(() => {});
+  };
+
+  // Back from the background: check for a new day, or another time zone. Leaving the app: don't wait, it may be closed.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') setToday(today());
+      if (st === 'active') { setToday(today()); setZone(new Date().getTimezoneOffset()); check.current(); }
       else if (timer.current) planNow.current();
     });
     return () => sub.remove();
   }, []);
 
   // A reminder switched on or off, or moved: straight away.
-  useEffect(() => { planNow.current(); }, [settings]);
+  useEffect(() => { planNow.current(); check.current(); }, [settings]);
 
   // Today's evening words and "already done" follow what's ticked today and this week, so re-plan shortly after changes.
-  const todayLog = JSON.stringify(weekDates(monday(day)).map((d) => (d === day ? getDay(days, d) : getDay(days, d).h)));
+  // (And yesterday, for an evening reminder set after midnight.)
+  const todayLog = JSON.stringify([getDay(days, addDays(day, -1)), ...weekDates(monday(day)).map((d) => (d === day ? getDay(days, d) : getDay(days, d).h))]);
   useEffect(() => {
     if (!settings) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => planNow.current(), 1500);
-  }, [set.habits, set.trackers, set.today, set.keep, todayLog, day]);
+  }, [set.habits, set.trackers, set.today, set.keep, todayLog, day, zone]);
 
   // Never cancel reminders here: iOS also takes this provider away when the app is swiped closed,
   // and they must still arrive then. Signing out cancels them in Gate (App.js).
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // Tapping a reminder opens Today.
+  // Tapping a reminder opens Today (or the day it was about, just after midnight).
   useEffect(() => {
     if (!N) return undefined;
-    const sub = N.addNotificationResponseReceivedListener(() => {
-      setDay(today());
+    const sub = N.addNotificationResponseReceivedListener((r) => {
+      const data = r && r.notification && r.notification.request.content.data;
+      setDay(tappedDay(data));
       setTab('Today');
     });
     return () => sub.remove();
@@ -139,7 +157,13 @@ export function RemindersProvider({ children }) {
     [settings, uid]
   );
 
-  const value = useMemo(() => ({ settings, update, denied, available: !!N }), [settings, update, denied]);
+  const allow = useCallback(async () => {
+    const p = await askPermission().catch(() => 'denied');
+    setDenied(p === 'denied');
+    if (p === 'granted') planNow.current();
+  }, []);
+
+  const value = useMemo(() => ({ settings, update, denied, allow, available: !!N }), [settings, update, denied, allow]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

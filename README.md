@@ -96,7 +96,7 @@ Set in `src/config.js`:
    table (one encrypted row per account, row-level security, deleted with the account).
 6. Account deletion: in Supabase, Edge Functions → Deploy a new function → Via Editor. Name it `delete-account`, paste
    `supabase/functions/delete-account/index.ts`, leave "Verify JWT" on and deploy. Supabase supplies the keys. Once
-   Then run `supabase/account-exists.sql` in the SQL editor, so other phones can tell the account is gone. Once
+   Then run `supabase/account-deleted.sql` in the SQL editor, so other phones can tell the account is gone. Once
    RevenueCat is set up, add `REVENUECAT_SECRET_KEY` under Edge Function Secrets to erase purchase records too.
 
 ## Go live: subscriptions (App Store, Google Play, RevenueCat)
@@ -169,6 +169,7 @@ The app id is `com.quietyear.plumo` on both stores (set in `app.json`). It can't
 - `src/lock.js`, `src/lockRules.js`: app lock with Face ID, fingerprint or the phone’s passcode (expo-local-authentication)
 - `src/widget.js`, `src/widgetPlan.js`, `src/widget/PlumoToday.ios.js`: iPhone home screen widget (expo-widgets)
 - `plugins/widget-near-days.js`: makes ticks on the widget quick (runs during prebuild)
+- `plugins/reminders-local-time.js`: lets iPhone reminders follow the time zone after a flight (runs during prebuild)
 - `src/health.js`, `src/healthMath.js`: Apple Health (@kingstinct/react-native-healthkit) and Health Connect (react-native-health-connect)
 - `src/screens/QuickAdd.js`, `src/screens/Connected.js`: the + sheet; Reminders and Health cards on Account
 - `src/config.js`: prices, free-plan limits, keys and links

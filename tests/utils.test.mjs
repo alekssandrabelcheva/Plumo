@@ -223,5 +223,15 @@ assert.deepEqual(['1,5', '1.5', '12', '', 'abc', '10,000', '10.000', '1 200'].ma
   assert.equal(s.reviews[2027].planWord, 'Calm'); assert.equal(s.reviews[2027].goals[0].cur, 3); assert(!s.reviews[2027].done); assert.equal(U.migrate(s).reviews[2027].habits.length, s.habits.length);
   s.year = 2028; assert.deepEqual(U.pastReviews(s), [2027]); ok('dropExamples(), keepYear(), pastReviews()');
 }
+{
+  const s = U.migrate({ year: 2027, sample: false, statement: 'Write it', areas: [{ id: 'a1', name: 'Work', c: 0 }], vision: { a1: 'My own team', gone: 'Old area', a2: ' ' }, goals: [{ id: 'g', title: 'Book', cur: 9, target: 9, ms: [{ id: 'm', t: 'Chapter one', d: true }] }] });
+  U.keepYear(s); const r = U.migrate(JSON.parse(JSON.stringify(s))).reviews[2027];
+  assert.equal(r.statement, 'Write it'); assert.deepEqual(r.vision, [{ id: 'a1', name: 'Work', t: 'My own team' }, { id: 'gone', name: '', t: 'Old area' }]); assert.deepEqual(r.goals[0].ms, [{ t: 'Chapter one', d: true }]);
+  const old = U.migrate({ year: 2028, reviews: { 2027: { answers: {} } } }).reviews[2027]; assert.equal(old.statement, ''); assert.deepEqual(old.vision, []); ok('keepYear() keeps the statement, visions and milestones');
+  assert.equal(U.openGoals(s).length, 0, 'a reached goal makes room'); s.goals[0].cur = 8; assert.equal(U.openGoals(s).length, 1); ok('openGoals()');
+  const mon = '2027-03-15'; const days = { '2027-03-10': { jr: 'x' } }; const c = (x) => ({ ...s, checkins: x });
+  assert.equal(U.checkinWeek(c({}), days, mon), '2027-03-08'); assert.equal(U.checkinWeek(c({}), days, '2027-03-16'), '2027-03-08'); assert.equal(U.checkinWeek(c({}), days, '2027-03-17'), mon);
+  assert.equal(U.checkinWeek(c({}), {}, mon), mon, 'nothing logged last week'); assert.equal(U.checkinWeek(c({ '2027-03-08': { mood: 3, good: '', hard: '', next: '' } }), days, mon), mon, 'already answered'); ok('checkinWeek()');
+}
 assert.equal(U.nextPlanYear({ year: 2026 }, '2026-12-20'), 2027); assert.equal(U.nextPlanYear({ year: 2025 }, '2027-02-01'), 2027); ok('nextPlanYear(): the next year, never one that is over');
 assert.equal(U.wholeGoal({ dec: true, max: 24 }, 7.52), 7.5); assert.equal(U.wholeGoal({ max: 100 }, 250.4), 100); assert.equal(U.wholeGoal({}, 0), 1); ok('wholeGoal()');

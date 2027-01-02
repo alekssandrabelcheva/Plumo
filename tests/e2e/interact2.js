@@ -65,7 +65,7 @@ run('interact2', async () => {
   await typeIn(p, p.getByLabel('Water daily goal'), '8', { clear: true });
   await bottom(p, 'Save changes').click();
   await p.getByText('Edit your plan', { exact: true }).waitFor(); // back to where Customise was opened from
-  await p.getByText('Close', { exact: true }).click(); await p.getByText('How was your week?').waitFor();
+  await p.getByText('Close', { exact: true }).click(); await p.getByText(/^How (was your week|is your week going|was last week)\?$/).waitFor();
   await p.getByText('Stretch', { exact: true }).first().waitFor();
   await p.getByText('Good', { exact: true }).click();
   await p.getByRole('button', { name: /^Previous (day|week)$/ }).click(); // label bug: Week's DateNav says "day"
@@ -73,7 +73,7 @@ run('interact2', async () => {
   await p.getByText(/Your mood went up from Okay to Good/).waitFor(); console.log('✓ Week: Edit → add habit, Customise → water goal, Close goes back to Week; check-ins, insights');
   await p.getByText('Back to this week', { exact: true }).click();
   await p.getByText(/Talk it through/).click(); await p.getByText(/^Coaches (need their server|are on their way)$/).waitFor(); assert.equal(await p.getByRole('tab').count(), 0); console.log('✓ Week coach link opens Coach (no tab row)');
-  await p.getByText('Close', { exact: true }).click(); await p.getByText('How was your week?').waitFor();
+  await p.getByText('Close', { exact: true }).click(); await p.getByText(/^How (was your week|is your week going|was last week)\?$/).waitFor();
 
   await tab('Goals');
   await p.getByText('Clear the examples').click();

@@ -3,12 +3,13 @@ import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, Tex
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { areaColor, areaColorOf, F, useTheme } from '../theme';
 import { useStore } from '../store';
+import { merge3 } from '../merge';
 import { useAuth } from '../auth';
 import { useBilling } from '../billing';
 import { FREE, freeCount, freeWord } from '../config';
 import { GOAL_IDEAS, HABIT_IDEAS, WORDS } from '../suggestions';
 import { AreaPicker, AreasEditor, Btn, Chip, Dot, Input, LinkBtn, Notice, NumberField, PalettePicker, Row, SwitchRow, T, Tick, useOneTap } from '../components';
-import { isReading, wholeGoal, keepYear, MAX_AREAS, newGoalDue, nextAreaColor, nextPlanYear, nid, ownGoals as ownGoalsOf, readNumber, thousands, today, TODAY_SECTIONS } from '../utils';
+import { goalReached, isReading, wholeGoal, keepYear, MAX_AREAS, newGoalDue, nextAreaColor, nextPlanYear, nid, ownGoals as ownGoalsOf, readNumber, thousands, today, TODAY_SECTIONS } from '../utils';
 
 const STEPS = ['hello', 'word', 'areas', 'habits', 'goals', 'today', 'done'];
 
@@ -54,6 +55,7 @@ export default function Welcome({ again, newYear, onClose }) {
   const { user } = useAuth();
   const { premium, } = useBilling();
   const [i, setI] = useState(0);
+  const start = useRef(set); // the plan as it was when this opened
   const YEAR = newYear ? nextPlanYear(set) : set.year;
   const due = newYear ? `${YEAR}-12-31` : newGoalDue(set);
   const oneTap = useOneTap();
@@ -61,7 +63,7 @@ export default function Welcome({ again, newYear, onClose }) {
   const [habits, setHabits] = useState(again || newYear ? set.habits.map((h) => ({ ...h })) : []);
   const [goals, setGoals] = useState(again && !set.sample ? set.goals.map((g) => ({ ...g })) : []);
   // Unfinished goals from the year that's ending, offered first with their progress kept.
-  const carry = newYear ? ownGoalsOf(set).filter((g) => !(g.target > 0 && g.cur >= g.target)) : [];
+  const carry = newYear ? ownGoalsOf(set).filter((g) => !goalReached(g)) : [];
   // Everything of your own stays in the lists when it's unticked, so it can be ticked again.
   const [ownHabits, setOwnHabits] = useState(habits);
   const [ownGoals, setOwnGoals] = useState(newYear ? carry : goals);
@@ -99,6 +101,8 @@ export default function Welcome({ again, newYear, onClose }) {
   const trackerList = trackerNames.length > 1 ? `${trackerNames.slice(0, -1).join(', ')} and ${trackerNames.at(-1)}` : trackerNames[0] || '';
   const maxH = premium ? Infinity : FREE.habits;
   const maxG = premium ? Infinity : FREE.goals;
+  const counted = goals.filter((g) => !goalReached(g)); // reached ones don't count
+  const goalsFull = counted.length >= maxG;
   const local = { areas, areasOn };
   const areaCol = (id) => areaColorOf(local, id, th);
   const dotOf = (id) => (areasOn && areas.some((a) => a.id === id) ? areaCol(id) : null);
@@ -129,14 +133,14 @@ export default function Welcome({ again, newYear, onClose }) {
   const toggleGoal = (idea) => {
     const on = goals.some((g) => g.title === idea.title);
     if (on) setGoals(goals.filter((g) => g.title !== idea.title));
-    else if (!room(goals, maxG, hadGoal, idea)) return;
+    else if (!room(counted, maxG, hadGoal, idea)) return;
     // One of your own comes back as it was; carried into a new year, it gets that year's end as its date.
     else if (idea.ms) setGoals([...goals, { ...idea, ms: idea.ms.map((m) => ({ ...m })), due: newYear ? due : idea.due }]);
     else setGoals([...goals, { id: nid('g'), title: idea.title, area: knownArea(idea.area), cur: 0, target: idea.target, unit: idea.unit, due, from: today(), ms: [] }]);
   };
   const gT = readNumber(gTarget);
   const addCustomGoal = () => {
-    if (!gTitle.trim() || !(gT > 0) || goals.length >= maxG) return;
+    if (!gTitle.trim() || !(gT > 0) || goalsFull) return;
     const g = { id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due, from: today(), ms: [] };
     setGoals([...goals, g]);
     setOwnGoals([...ownGoals, g]);
@@ -150,24 +154,27 @@ export default function Welcome({ again, newYear, onClose }) {
     // Setting up again can be undone for a few seconds; the first time there is nothing to go back to.
     const write = again || newYear ? (fn) => remove(newYear ? `${YEAR} is ready` : 'Plan updated', fn) : updateSet;
     write((s) => {
-      if (newYear) keepYear(s);
-      s.word = word.trim();
-      s.habits = habits;
-      s.goals = goals;
-      s.sample = false;
-      if (newYear) {
+      // (Unless another phone has just planned that year: then the old one is already kept.)
+      if (newYear && s.year !== YEAR) {
+        keepYear(s);
         s.year = YEAR;
         s.statement = '';
         s.vision = {};
       }
-      s.trackers = s.trackers.map((t) => {
+      // Only the changes made here: what another phone changed meanwhile stays.
+      const put = (k, v) => { s[k] = JSON.parse(JSON.stringify(merge3(start.current[k], v, s[k], true, k))); };
+      put('word', word.trim());
+      put('habits', habits);
+      put('goals', goals);
+      s.sample = false;
+      put('trackers', start.current.trackers.map((t) => {
         const x = trackers.find((q) => q.id === t.id) || t;
         return { ...t, goal: x.goal, on: trackerOn(x) };
-      });
-      s.today = { ...sections };
-      s.areas = areas;
-      s.areasOn = areasOn;
-      const ids = areasOn ? areas.map((a) => a.id) : [];
+      }));
+      put('today', sections);
+      put('areas', areas);
+      put('areasOn', areasOn);
+      const ids = s.areasOn ? s.areas.map((a) => a.id) : [];
       s.habits.forEach((h) => { if (!ids.includes(h.area)) h.area = ''; });
       s.goals.forEach((g) => { if (!ids.includes(g.area)) g.area = ''; });
       s.onboarded = true;
@@ -202,7 +209,7 @@ export default function Welcome({ again, newYear, onClose }) {
     if (step === 'done') return finish();
     if (step === 'areas' && areasOn) addTypedArea();
     if (step === 'habits') addCustomHabit();
-    if (step === 'goals' && gTitle.trim() && goals.length < maxG) {
+    if (step === 'goals' && gTitle.trim() && !goalsFull) {
       if (!(gT > 0)) {
         setGMsg('Add a target number for this goal, or clear it to carry on.');
         toEnd();
@@ -309,7 +316,7 @@ export default function Welcome({ again, newYear, onClose }) {
       <View style={{ gap: 12 }}>
         <T v="h2">Choose your goals</T>
         <T mute>Bigger things for the year, with a number to aim for. {premium ? '' : `The free plan has room for ${freeWord('goals')}.`}</T>
-        <T v="small" c={th.deep}>{goals.length}{maxG !== Infinity ? ` of ${maxG}` : ''} chosen</T>
+        <T v="small" c={th.deep}>{counted.length}{maxG !== Infinity ? ` of ${maxG}` : ''} chosen</T>
         <View>
           {ideas.map((g) => (
             <Pick
@@ -319,11 +326,11 @@ export default function Welcome({ again, newYear, onClose }) {
               on={goals.some((x) => x.title === g.title)}
               onPress={() => toggleGoal(g)}
               color={dotOf(g.area)}
-              disabled={!room(goals, maxG, hadGoal, g)}
+              disabled={!room(counted, maxG, hadGoal, g)}
             />
           ))}
         </View>
-        {goals.length < maxG ? (
+        {!goalsFull ? (
           <View style={{ gap: 10, paddingTop: 6 }}>
             <Input placeholder="Or write your own goal…" next={gTitle.trim() ? targetRef : undefined} value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} onFocus={toEnd} />
             {gTitle.trim() ? (

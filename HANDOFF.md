@@ -165,7 +165,7 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
 - Tests: `tests/deleteAccount.test.mjs`, and `live.js` runs the real function, including a failed deletion that must remove nothing. Not yet deployed or tested on the real project.
 - The domain and email sender are on hold (the owner's choice), so "Confirm email" stays off for now.
 - Deployed by the owner and tested on the real project (1 January 2027): calls without a valid sign-in are refused, and deleting the test account removed the user and its `backups` row.
-- **Other phones are wiped automatically** (the owner's choice, over asking first). When the app opens, when a sign-in ends, or when the server refuses a backup, each planner on the phone is checked with `account_exists` (`supabase/account-exists.sql`). Only a plain "no" removes it, signed in or not; errors, no connection and ended sign-ins never do. The sign-in screen then says why. Changes that phone hadn't backed up are lost.
+- (The check described here was replaced on 2 January 2027: see "Data safety and everyday bugs".) **Other phones are wiped automatically** (the owner's choice, over asking first). When the app opens, when a sign-in ends, or when the server refuses a backup, each planner on the phone is checked with `account_exists` (`supabase/account-exists.sql`). Only a plain "no" removes it, signed in or not; errors, no connection and ended sign-ins never do. The sign-in screen then says why. Changes that phone hadn't backed up are lost.
 - Careful: never point a released app at a different Supabase project without moving the accounts with their ids. Every account would look deleted, and phones would remove their planners.
 - `live.js` covers deleted, signed-out and offline phones. The SQL still has to be run on the real project; until then nothing is wiped.
 - The SQL is on the real project, and the deleted test account's second browser cleared itself (1 January 2027). For a second, existing account `account_exists` answers "yes", and its planner stayed through three reloads, one with an expired sign-in. Run that check again after any change to the SQL: a wrong "no" would remove someone's planner.
@@ -315,3 +315,33 @@ asks for the next days each midnight. In the simulator a redraw went from about 
 - The first tick after a while can still take a moment longer: that is iOS waking the widget, which Plumo can't change.
 - Checked: a new day starting by itself (with moved dates), and ticks landing on the right day.
 - The simulator can leave a ticked row pale until the next touch. Apple's Reminders widget did the same there, so it isn't Plumo.
+
+### Data safety and everyday bugs (2 January 2027)
+From the second full review. Six ways to lose planner data, and the bugs people would notice.
+
+**Data**
+- **Undo after restoring a file** is final, even if a backup check was waiting on a slow connection. `held` in `snapshot()` (`src/store.js`) is true
+  while it can be undone; `sync.js` uploads nothing until then.
+- **"Bring back my last backup" with no connection** shows "Can't reach your backup", not setup. If someone starts without it, the backup's plan still wins later.
+- **Edit, Customise and a second setup** save only what was changed there (`merge3`), so another phone's changes made meanwhile stay.
+- **"The one thing"** written on two phones keeps both texts ("Report; Walk").
+- **Unlocking after another phone started a new backup** keeps everything from both (`join` in `sync.js`, `adoptPlan(..., true)`).
+- **Planning a new year** keeps the old year's statement, visions and milestones with its review. They show under Goals → Look back at 2027.
+- **Newer backups are left alone.** `DATA_VERSION` in `src/utils.js` is saved with each backup. **Raise it with every change to the stored shape.**
+  A phone with an older Plumo then stops backing up and says to update. Now 2. Versions before this one don't check, and none of them is in a store.
+- **Deleted accounts:** `supabase/account-deleted.sql` replaces `account-exists.sql`. Deletions are written down, and only those remove a planner from
+  another phone. An account that is merely missing (an older database was restored) never does. **The owner still has to run it on the real
+  project.** Until then no phone removes a planner by itself. This replaces what "Other phones are wiped automatically" says above.
+
+**Everyday**
+- **After a flight:** iPhone reminders ring at the clock time where the person is. This needs `plugins/reminders-local-time.js`: expo-notifications
+  ties each reminder to the home time zone, and the plugin takes that line out during prebuild (the build stops if the library changes). Android corrects itself when Plumo is opened. Widget ticks carry
+  the phone's own date, so they land on the right day.
+- **Evening reminder:** set for 0:00 to 3:59 it belongs to the evening before. On days with no habits planned, any writing counts as filled in.
+- **Notifications switched off in Settings** now show in the Reminders card (checked at start and on return).
+  A phone that was never asked (say, a new iPhone filled from an iCloud backup) gets "Allow notifications" instead.
+- **Monday and Tuesday:** the check-in asks "How was last week?" if that week has entries but no check-in. Otherwise "How is your week going?"
+- **Free plan:** reached goals don't count (`openGoals`). A started example still counts, but can be swapped with "Choose my own goal instead".
+
+Tests: `safety.js both` is new; `live.js`, `corners.js`, `review.js` and the unit tests cover the rest. Left from that review: the small things, the
+store requirements (widget privacy file, iPad width, Health privacy link on Android, reporting a coach reply) and a slow phone clock around a file restore.

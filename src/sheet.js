@@ -8,6 +8,7 @@ import { F, useTheme } from './theme';
 import { useNav, useStore } from './store';
 import { announce, readerOn } from './reader';
 import { Btn, Screen } from './components';
+import { merge3 } from './merge';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -67,7 +68,8 @@ export function useDraft() {
       if (!changed.length && !extra) return;
       remove(label, (s) => {
         changed.forEach((k) => {
-          s[k] = clone(draft[k]);
+          // Only the changes made here: what another phone changed while this page was open stays.
+          s[k] = clone(merge3(start.current[k], draft[k], s[k], true, k));
         });
         if (extra) extra(s);
         keepNames(s, start.current);

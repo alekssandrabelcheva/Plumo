@@ -64,15 +64,15 @@ export function AuthProvider({ children }) {
   const sweeping = useRef(false);
 
   // An account deleted on another phone: remove its planner here too, signed in or not.
-  // Only a plain "no" from Supabase counts (supabase/account-exists.sql). An error, no
-  // connection, or an expired or ended sign-in never removes anything.
+  // Only a recorded deletion counts (supabase/account-deleted.sql). An error, no connection,
+  // an expired sign-in, or an account Supabase simply doesn't know never removes anything.
   const removeDeleted = useCallback(async () => {
     if (AUTH_MODE !== 'live' || sweeping.current) return;
     sweeping.current = true;
     try {
       for (const id of await accountsHere()) {
-        const { data, error } = await client().rpc('account_exists', { account: id });
-        if (error || data !== false) continue;
+        const { data, error } = await client().rpc('account_deleted', { account: id });
+        if (error || data !== true) continue;
         const mine = !!userRef.current && userRef.current.id === id;
         if (mine && beforeWipe.current) beforeWipe.current();
         await removeAccountData(id);

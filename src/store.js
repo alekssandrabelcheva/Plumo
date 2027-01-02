@@ -194,6 +194,7 @@ export function StoreProvider({ children, uid, onSignOut }) {
       else if (st.base && stamp && stamp !== 'set' && !(stamp in st.base.days)) st.base.days[stamp] = prev.days[stamp] || {};
       latest.current = next;
       setData(next);
+      if (stamp) setFresh(false); // there's a planner here now
       dirty.current = true;
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(flush, 400);
@@ -204,7 +205,10 @@ export function StoreProvider({ children, uid, onSignOut }) {
   // The last removal, kept for a few seconds so it can be undone with one tap.
   const [undo, setUndo] = useState(null);
   const undoTimer = useRef(null);
+  // True while restoring a file can still be undone: nothing is uploaded until then (see sync.js).
+  const held = useRef(false);
   const clearUndo = useCallback(() => {
+    held.current = false;
     if (undoTimer.current) clearTimeout(undoTimer.current);
     undoTimer.current = null;
     setUndo(null);
@@ -234,6 +238,7 @@ export function StoreProvider({ children, uid, onSignOut }) {
   const remove = useCallback(
     (label, fn) => {
       if (undoTimer.current) clearTimeout(undoTimer.current);
+      held.current = false;
       let before = null;
       commit((prev) => {
         before = prev.set;
@@ -266,7 +271,7 @@ export function StoreProvider({ children, uid, onSignOut }) {
   // For backup: the planner plus when each part last changed.
   const snapshot = useCallback(() => {
     const cur = latest.current;
-    return { set: cur.set, days: cur.days, ...stamps.current, dayT: { ...stamps.current.dayT } };
+    return { set: cur.set, days: cur.days, ...stamps.current, dayT: { ...stamps.current.dayT }, held: held.current };
   }, []);
 
   // The stamps say what the saved planner means, so they never reach the phone ahead of it:
@@ -314,6 +319,7 @@ export function StoreProvider({ children, uid, onSignOut }) {
       const st = stamps.current;
       const was = clone(st);
       const now = Math.max(Date.now(), st.setT + 1, ...Object.values(st.dayT).map((t) => t + 1));
+      held.current = true;
       stamps.current = { setT: now, dayT: Object.fromEntries(Object.keys(next.days).map((k) => [k, now])), base: st.base ? { days: {} } : null, gen: Math.max(now, st.gen + 1), replace: true };
       commit(() => ({ set: migrate(next.set), days: next.days }));
       setUndo({ label, restore: () => { stamps.current = was; commit(() => before); } });
@@ -339,6 +345,10 @@ export function StoreProvider({ children, uid, onSignOut }) {
       if (v != null) await AsyncStorage.setItem(`${damagedKey(uid)}${Date.now()}.${k}`, v);
     }
     await AsyncStorage.multiRemove(keys);
+    // This phone knows nothing now: whatever is set up before the backup arrives mustn't replace it.
+    await AsyncStorage.removeItem(`plumo.sync.${uid}`);
+    const key = await AsyncStorage.getItem(`plumo.vault.${uid}`);
+    if (key) await AsyncStorage.setItem(`plumo.vault.${uid}`, JSON.stringify({ ...JSON.parse(key), adopt: true, join: undefined }));
     stamps.current = { setT: 0, dayT: {}, base: null, gen: 0, replace: false };
     retry();
   };

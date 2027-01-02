@@ -152,7 +152,7 @@ run('logging', async () => {
   assert(await p.getByText(/^7 of 21 ticks( ·|$)/).isVisible(), 'past week: no "so far"');
   await p.getByText('How was the week of 8 Mar?', { exact: true }).scrollIntoViewIfNeeded();
   assert(await p.getByText('Back to this week', { exact: true }).isVisible());
-  await p.getByText('Back to this week', { exact: true }).click(); await p.getByText('How was your week?', { exact: true }).waitFor();
+  await p.getByText('Back to this week', { exact: true }).click(); await p.getByText(/^How (was your week|is your week going|was last week)\?$/).waitFor();
   console.log('✓ week: ticks so far counts Mon–Tue, n of counted days, streak only this week, header letters/dates, check-in names other weeks, Back to this week');
 
   // 19. Goals number fields: decimals; an empty field restores the old value.

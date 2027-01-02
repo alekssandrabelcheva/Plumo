@@ -5,7 +5,7 @@ import { useKept, useNav, useStore } from '../store';
 import { AreaPicker, Btn, Card, DatePicker, RemoveBtn, Dot, Fold, Input, LinkBtn, Locked, NumberField, ProgressBar, Row, Screen, T, Tick, useOneTap } from '../components';
 import { useBilling } from '../billing';
 import { FREE, freeCount, freeWord } from '../config';
-import { dropExamples, fmtDate, goalPace, goalStatus, newGoalDue, nid, ownGoals, pastReviews, pct, readNumber, REVIEW_OPENS, reviewOpen, today } from '../utils';
+import { dropExamples, fmtDate, goalPace, goalStatus, newGoalDue, nid, openGoals, ownGoals, pastReviews, pct, readNumber, REVIEW_OPENS, reviewOpen, today } from '../utils';
 
 function Vision() {
   const th = useTheme();
@@ -173,15 +173,18 @@ export default function Goals() {
   const { set, remove } = useStore();
   const { open, setTab, setWeekMode, setReviewYear, kept } = useNav();
   const { premium } = useBilling();
-  // Example goals don't count towards the free limit.
-  const atLimit = !premium && ownGoals(set).length >= FREE.goals;
+  // Examples and goals you've reached don't count towards the free limit.
+  const mine = openGoals(set);
+  const atLimit = !premium && mine.length >= FREE.goals;
+  const started = set.sample && ownGoals(set).length > 0;
+  const clear = (label) => remove(label, (s) => { s.goals = []; s.sample = false; });
   return (
     <Screen>
       <Vision />
       {set.sample && set.goals.length ? (
         <Row style={{ flexWrap: 'wrap' }} gap={6}>
-          <T v="small">These are example goals. Your first own goal replaces them, except any you’ve started.</T>
-          <LinkBtn title="Clear the examples" onPress={() => remove('Examples cleared', (s) => { s.goals = []; s.sample = false; })} />
+          <T v="small">{started ? 'These are example goals, and you’ve started one.' : 'These are example goals. Your first own goal replaces them, except any you’ve started.'}</T>
+          <LinkBtn title="Clear the examples" onPress={() => clear('Examples cleared')} />
         </Row>
       ) : null}
       {set.goals.length === 0 ? (
@@ -193,6 +196,12 @@ export default function Goals() {
         <GoalCard key={g.id} g={g} />
       ))}
       <Card>
+        {atLimit && set.sample ? (
+          <View style={{ gap: 6 }}>
+            <T>You’ve started “{mine[0].title}”, so it’s your goal on the free plan.</T>
+            <LinkBtn title="Choose my own goal instead →" onPress={() => clear('Examples cleared')} />
+          </View>
+        ) : null}
         {atLimit ? (
           <Locked text={`The free plan includes ${freeWord('goals')}.`} reason="Set as many goals as you like with Premium." />
         ) : (

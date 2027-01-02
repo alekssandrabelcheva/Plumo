@@ -80,6 +80,7 @@
           "background": false
         }
       ],
+      "./plugins/reminders-local-time",
       "./plugins/widget-near-days",
       [
         "expo-widgets",

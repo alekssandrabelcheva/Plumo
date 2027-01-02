@@ -22,7 +22,7 @@ lib.run('review', async () => {
     }
     const checkins = { '2027-03-01': { mood: 4 }, '2027-06-07': { mood: 5 }, '2027-09-06': { mood: 4 } };
     localStorage.setItem('plumo.data.local-t', JSON.stringify({ set: {
-      year: 2027, onboarded: true, sample: false, word: 'Bloom', statement: 'Calmer and stronger', checkins,
+      year: 2027, onboarded: true, sample: false, word: 'Bloom', statement: 'Calmer and stronger', vision: { a1: 'A team of my own' }, checkins,
       habits: [{ id: 'h1', name: 'Morning stretch', area: 'a2' }, { id: 'h2', name: 'Read 20 pages', area: 'a4' }, { id: 'h3', name: 'Deep work block', area: 'a1' }],
       goals: [
         { id: 'g1', title: 'Read 24 books', area: 'a4', cur: 24, target: 24, unit: 'books', due: '2027-12-31', ms: [] },
@@ -81,5 +81,7 @@ lib.run('review', async () => {
   await shot('7-today'); console.log('✓ rolled over to 2028: new word, goal carried with progress, 2027 review kept');
   assert.equal(await p.getByText('2028 is almost done.').count(), 0);
   await p.getByRole('tab', { name: 'Goals' }).click(); await p.getByText('2028 in review').waitFor(); console.log('✓ Goals shows 2028 in review link, no pop-up');
+  await p.getByText('Look back at 2027 →').click(); await p.getByText('What you planned for 2027').waitFor(); await p.getByText('Calmer and stronger').waitFor();
+  await p.getByText('Milestones reached: Run 5k').waitFor(); await p.getByText('A team of my own').waitFor(); await shot('8-lookback'); console.log('✓ looking back at 2027: its statement, visions and milestones are still there');
   await lib.done(b, errs);
 });

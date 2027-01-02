@@ -38,6 +38,20 @@ function joinText(base, l, r) {
   return `${r.replace(/\s+$/, '')}\n\n${l.slice(b.length).replace(/^\s+/, '')}`;
 }
 
+// "The one thing": three short lines on a day. Two phones' words for the same line are both kept.
+const isLines = (v) => Array.isArray(v) && v.every((x) => obj(x) && typeof x.t === 'string');
+function mergeLines(base, l, r, localNewer) {
+  return Array.from({ length: Math.max(l.length, r.length) }, (_, i) => {
+    const [a, b] = [l[i], r[i]];
+    if (!a || !b) return a || b;
+    const was = (isLines(base) && base[i]) || { t: '', d: false };
+    const t = a.t === b.t || b.t === was.t || !b.t.trim() ? a.t : a.t === was.t || !a.t.trim() ? b.t
+      : a.t.includes(b.t) ? a.t : b.t.includes(a.t) ? b.t : `${b.t.trim()}; ${a.t.trim()}`;
+    const both = t !== a.t && t !== b.t;
+    return { ...b, ...a, t, d: both ? a.d && b.d : merge3(!!was.d, !!a.d, !!b.d, localNewer) };
+  });
+}
+
 // Three-way merge. Only what changed on a side counts; when both changed the same thing, writing is
 // kept from both, daily numbers take the higher one, and for anything else the newer side wins.
 export function merge3(base, l, r, localNewer, key = '', parent = '') {
@@ -46,6 +60,7 @@ export function merge3(base, l, r, localNewer, key = '', parent = '') {
   if (unchanged(r, base)) return l;
   if (typeof l === 'string' && typeof r === 'string' && isWriting(key, parent)) return joinText(base, l, r);
   if (typeof l === 'number' && typeof r === 'number' && (parent === 'tr' || parent === 'hf')) return Math.max(l, r);
+  if (key === 'top' && isLines(l) && isLines(r)) return mergeLines(base, l, r, localNewer);
   if (key === 'mood' && (!l || !r)) return l || r; // 0 is "not chosen yet"
   if (listOfIds(l) && listOfIds(r)) {
     const by = (list, id) => (listOfIds(list) ? list.find((x) => x.id === id) : undefined);
@@ -150,9 +165,12 @@ export function replaceSnap(local, remote) {
 
 // First time this phone opens the backup: the backup's plan is the real one. What was done here while it
 // was locked is added to it: days, check-ins, year reviews, Don't forget, and habits or goals already used.
-export function adoptPlan(local, remote) {
+// all: this phone had synced before and was locked out by a new backup made on another one. Its plan is as
+// real as the backup's, so everything in it is kept: what only it has is added, and the newer side wins a difference.
+export function adoptPlan(local, remote, all = false) {
   const L = local.set;
   const set = clone(remote.set);
+  const newer = all && (local.setT || 0) > (remote.setT || 0);
   const list = (s, k) => (Array.isArray(s[k]) ? s[k] : []);
   const name = (x) => String(x.name || x.title || '').trim().toLowerCase();
   const twin = (k, x) => list(set, k).find((y) => y.id === x.id || (name(x) && name(y) === name(x)));
@@ -161,15 +179,24 @@ export function adoptPlan(local, remote) {
   Object.values(local.days).forEach((d) => Object.keys((d && d.h) || {}).forEach((id) => d.h[id] && ticked.add(id)));
   const areaOf = (x) => ({ ...x, area: list(set, 'areas').some((a) => a.id === x.area) ? x.area : '' });
   const renamed = {};
+  const mine = (k, x) => { if (newer) set[k] = set[k].map((y) => (y.id === x.id ? { ...y, ...x, ...('area' in x ? { area: areaOf(x).area } : {}) } : y)); };
   if (L.onboarded) {
+    if (all) {
+      list(L, 'areas').forEach((a) => { if (!twin('areas', a)) add('areas', a); });
+      list(L, 'calm').forEach((c) => { if (!list(set, 'calm').some((x) => x.id === c.id || x.t === c.t)) add('calm', c); });
+      if (String(L.word || '').trim() && (newer || !String(set.word || '').trim())) set.word = L.word;
+      set.statement = merge3('', L.statement || '', set.statement || '', newer, 'statement');
+      set.vision = merge3({}, L.vision || {}, set.vision || {}, newer, 'vision');
+      if (set.sample && !L.sample) { set.goals = []; set.sample = false; }
+    }
     list(L, 'habits').forEach((h) => {
       const t = twin('habits', h);
-      if (t) { if (t.id !== h.id) renamed[h.id] = t.id; } else if (ticked.has(h.id)) add('habits', areaOf(h));
+      if (t) { if (t.id !== h.id) renamed[h.id] = t.id; else mine('habits', h); } else if (all || ticked.has(h.id)) add('habits', areaOf(h));
     });
-    if (!L.sample) list(L, 'goals').forEach((g) => { if (!twin('goals', g) && (g.cur > 0 || list(g, 'ms').some((m) => m.d))) add('goals', areaOf(g)); });
-    list(L, 'keep').forEach((k) => { if (!list(set, 'keep').some((x) => x.id === k.id)) add('keep', k); });
-    list(L, 'people').forEach((p) => { if (!twin('people', p)) add('people', p); });
-    ['checkins', 'reviews'].forEach((k) => { set[k] = { ...(L[k] || {}), ...(set[k] || {}) }; });
+    if (!L.sample) list(L, 'goals').forEach((g) => { if (twin('goals', g)) mine('goals', g); else if (all || g.cur > 0 || list(g, 'ms').some((m) => m.d)) add('goals', areaOf(g)); });
+    list(L, 'keep').forEach((k) => { if (!list(set, 'keep').some((x) => x.id === k.id)) add('keep', k); else mine('keep', k); });
+    list(L, 'people').forEach((p) => { if (!twin('people', p)) add('people', p); else mine('people', p); });
+    ['checkins', 'reviews'].forEach((k) => { set[k] = merge3({}, L[k] || {}, set[k] || {}, newer, k); });
   }
   const days = {};
   Object.entries(local.days).forEach(([d, day]) => {

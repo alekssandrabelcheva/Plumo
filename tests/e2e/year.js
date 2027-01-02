@@ -268,7 +268,7 @@ run('year', async () => {
   assert.equal(await seg('Week').getAttribute('aria-selected'), 'true');
   assert(await p.getByText('8 – 14 Feb 2027', { exact: true }).isVisible()); assert.equal(await scrollTop(), 0, 'week shown at the top');
   assert(await p.getByText('Back to this week', { exact: true }).isVisible());
-  await p.getByText('Back to this week', { exact: true }).click(); await p.getByText('How was your week?', { exact: true }).waitFor();
+  await p.getByText('Back to this week', { exact: true }).click(); await p.getByText(/^How (was your week|is your week going|was last week)\?$/).waitFor();
   console.log('✓ weeks view: 53 unique weeks, 12 rows ≤5, 28 Dec in Jan row, future disabled, legends, Open this week → check-in "How was the week of 8 Feb?" at the top');
 
   // 13. Performance: switching Colour by and Days/Weeks with ~5 months of data.

@@ -18,6 +18,33 @@ function Num({ n, label }) {
 
 const big = (n) => (n >= 1e6 ? `${Math.round(n / 1e5) / 10}M` : thousands(Math.round(n)));
 
+// What was planned for a year that has ended: its statement, the visions and each goal's milestones.
+function YearPlan({ year, r }) {
+  const th = useTheme();
+  const goals = (r.goals || []).filter((g) => (g.ms || []).some((m) => m.t && m.t.trim()));
+  if (!(r.statement || '').trim() && !(r.vision || []).length && !goals.length) return null;
+  const list = (g, d) => g.ms.filter((m) => !!m.d === d && m.t && m.t.trim()).map((m) => m.t.trim()).join(', ');
+  return (
+    <Card>
+      <T v="h3">What you planned for {year}</T>
+      {(r.statement || '').trim() ? <Text style={{ fontFamily: F.serifItalic, fontSize: 19, lineHeight: 26, color: th.ink }}>{r.statement.trim()}</Text> : null}
+      {(r.vision || []).map((v) => (
+        <View key={v.id} style={{ gap: 2 }}>
+          {v.name ? <T v="med">{v.name}</T> : null}
+          <T mute>{v.t.trim()}</T>
+        </View>
+      ))}
+      {goals.map((g, i) => (
+        <View key={i} style={{ gap: 2 }}>
+          <T v="med">{g.title}</T>
+          {list(g, true) ? <T v="small">Milestones reached: {list(g, true)}</T> : null}
+          {list(g, false) ? <T v="small">Not reached: {list(g, false)}</T> : null}
+        </View>
+      ))}
+    </Card>
+  );
+}
+
 // A look back at the plan year: numbers, then private reflection questions.
 // The answers stay on the phone with the journal and are never sent to the coaches.
 export default function Review() {
@@ -169,6 +196,8 @@ export default function Review() {
           <Input big style={{ color: th.deep, fontFamily: F.serifItalic }} placeholder="e.g. Growth" value={r.word} onChangeText={(v) => edit((c) => { c.word = v; })} accessibilityLabel={`${year} in one word`} />
         </View>
       </Card>
+
+      {past ? <YearPlan year={year} r={r} /> : null}
 
       {past ? null : <Card>
         {r.done ? (

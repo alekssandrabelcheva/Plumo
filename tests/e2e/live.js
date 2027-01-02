@@ -136,6 +136,26 @@ run('live', async () => {
   assert(await planner(s) > 0); assert(!(await has(s, WIPED)));
   console.log('✓ a phone whose sign-in ended keeps its planner');
 
+  // A file restored while a slow backup check is under way, then undone: the planner and the backup stay as they were.
+  {
+    const os = require('os'); const f = path.join(os.tmpdir(), `plumo-${process.pid}.json`); fs.writeFileSync(f, JSON.stringify({ app: 'plumo', kind: 'backup', v: 1, set: { onboarded: true, year: 2027, word: 'Wrongfile', habits: [] }, days: {} }));
+    await p.getByRole('tab', { name: 'Today' }).click(); await p.getByLabel('Account').first().click(); await p.getByText('Backup and sync', { exact: true }).click();
+    const [c] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('Restore from a file').click()]); await c.setFiles(f); await btn(p, 'Replace my planner').waitFor();
+    const was = m.backups[uid].rev; let slow = 0;
+    await p.route('**/rest/v1/backups*', async (x) => { if (x.request().method() === 'GET') { slow += 1; await new Promise((z) => setTimeout(z, 2500)); } await x.continue(); });
+    await p.getByText('Back up now').click(); await p.waitForTimeout(400); assert(slow > 0, 'a check is waiting'); await btn(p, 'Replace my planner').click(); await p.waitForTimeout(4000);
+    assert.equal(m.backups[uid].rev, was, 'nothing uploaded while it can be undone'); await btn(p, 'Undo').click(); await p.unroute('**/rest/v1/backups*'); await p.waitForTimeout(9000);
+    await btn(p, 'Close').click(); await btn(p, 'Close').click().catch(() => {}); await p.getByRole('tab', { name: 'Goals' }).click(); assert.equal(await p.getByLabel('Word of the year').inputValue(), 'Steady'); fs.unlinkSync(f);
+    console.log('✓ restoring a file during a slow backup check, then Undo: nothing is replaced');
+  }
+
+  // Supabase doesn't know the account, but no deletion was recorded (an older database was restored): keep everything.
+  {
+    const kept = m.users[mail]; delete m.users[mail]; await p.evaluate(() => 0); const before = await planner(p); await p.reload(); await p.waitForTimeout(5000);
+    assert(await planner(p) >= before - 1 && !(await has(p, WIPED))); m.users[mail] = kept;
+    console.log('✓ an account that is only missing, not deleted, keeps its planner');
+  }
+
   // Delete the account: gone on the server and on this phone.
   const tapDelete = async () => { await r.getByText('Delete account', { exact: true }).click(); await r.getByText(/tap again/i).first().click().catch(() => {}); };
   await r.getByLabel('Account').first().click();

@@ -7,7 +7,7 @@ import { FREE, freeCount, freeWord } from '../config';
 import { HABIT_IDEAS } from '../suggestions';
 import { AreasEditor, Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, Notice, Row, SwitchRow, T, useOneTap } from '../components';
 import { SheetPage, useDraft } from '../sheet';
-import { clamp, DAY_LETTER, DAY_SHORT, dropExamples, MAX_AREAS, MAX_TIMES, newGoalDue, nextAreaColor, nid, ownGoals, readNumber, ruleOn, ruleText, setRule, thousands, today } from '../utils';
+import { clamp, DAY_LETTER, DAY_SHORT, dropExamples, MAX_AREAS, MAX_TIMES, newGoalDue, nextAreaColor, nid, openGoals, readNumber, ruleOn, ruleText, setRule, thousands, today } from '../utils';
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -142,7 +142,7 @@ export default function Edit() {
   const [calmTxt, setCalmTxt] = useState('');
   const [person, setPerson] = useState('');
   const [every, setEvery] = useState(7);
-  const realGoals = ownGoals(s).length;
+  const realGoals = openGoals(s).length; // reached ones don't count
   const habitsFull = !premium && s.habits.length >= FREE.habits;
   const goalsFull = !premium && realGoals >= FREE.goals;
   const gT = readNumber(gTarget);

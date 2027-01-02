@@ -25,6 +25,17 @@ run('corners', async () => {
   await open({ year: 2027, onboarded: true }); await tab('Goals'); await p.getByText('New goal', { exact: true }).waitFor();
   await p.getByLabel('More Read 24 books').click(); await p.getByText('The free plan includes 1 goal.').waitFor();
   await p.getByText('Clear the examples').click(); assert.equal((await set()).goals.length, 0); await p.getByRole('button', { name: 'Undo' }).click(); assert.equal((await set()).goals.length, 2);
+  await p.getByText('You’ve started “Read 24 books”, so it’s your goal on the free plan.').waitFor();
+  await p.getByText('Choose my own goal instead →').click(); await p.getByPlaceholder('Goal, e.g. Learn to swim').fill('Row'); await p.getByPlaceholder('Target (e.g. 12)').fill('5'); await p.getByText('Add goal', { exact: true }).click();
+  await p.getByText('The free plan includes 1 goal.').waitFor(); for (let k = 0; k < 5; k += 1) await p.getByLabel('More Row').click();
+  await p.getByText('New goal', { exact: true }).waitFor(); assert.equal(await p.getByText('The free plan includes 1 goal.').count(), 0);
+  console.log('✓ free plan: an example can be swapped for your own goal, and reaching a goal makes room for the next');
+  await p.clock.setSystemTime(new Date('2027-03-15T09:00:00'));
+  await open({ ...base, checkins: {}, habits: [{ id: 'h1', name: 'Aaa', area: '', from: '2027-01-01' }] }, { '2027-03-10': { h: { h1: true } } }); await tab('Week');
+  await p.getByText('How was last week?').waitFor(); await p.getByText('Great', { exact: true }).click(); await p.getByPlaceholder('What went well?').fill('Rest');
+  assert.deepEqual((await set()).checkins, { '2027-03-08': { mood: 5, good: 'Rest', hard: '', next: '' } }); await tab('Today'); await tab('Week'); await p.getByText('How is your week going?').waitFor();
+  await p.clock.setSystemTime(new Date('2027-03-10T10:00:00'));
+  console.log('✓ Monday: the check-in asks about the week that just ended, once');
   console.log('✓ a started example counts as a goal; clearing the examples can be undone');
 
   await open({ ...base, keep: [{ id: 'k1', t: 'Call the dentist', every: false, from: '2027-03-10', until: null, done: null }] });

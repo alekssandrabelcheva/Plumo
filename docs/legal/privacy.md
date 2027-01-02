@@ -47,7 +47,8 @@ Until you delete your account (Account → Delete account). That removes your ac
 that phone (other phones remove it the next time Plumo opens there with a connection), and asks RevenueCat
 to delete your purchase record. Apple and Google keep their own purchase records. We ask OpenAI not to store
 coach conversations. It may keep them for up to 30 days to check for misuse, and says it doesn't train on them by
-default. Our other providers' retention: [check each provider's current terms].
+default. Our other providers' retention: [check each provider's current terms]. We keep only the random number of a
+deleted account and when it was deleted, so your other phones know to remove the planner.
 
 ## Your rights
 You can see and change your data in the app, save a copy (Account → Backup and sync → Save a backup file), and

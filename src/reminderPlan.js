@@ -1,5 +1,5 @@
 // Pure planning for morning and evening reminders (no phone APIs, so it can be unit tested).
-import { activeTrackers, addDays, getDay, habitsFor, keepFor, parse, today, typedNumber } from './utils';
+import { active, addDays, getDay, habitsFor, keepFor, parse, today } from './utils';
 
 // iPhone keeps at most 64 waiting notifications: two a day for 30 days fit.
 const DAYS_AHEAD = 30;
@@ -48,6 +48,18 @@ export function shiftTime(h, m, by) {
   return { h: Math.floor(t / 60), m: t % 60 };
 }
 
+// An evening reminder set for after midnight is still about the evening before.
+const SMALL_HOURS = 4;
+
+// The day a tapped reminder opens: today, or just after midnight the day it asked about.
+export function tappedDay(data, now = new Date(), t = today()) {
+  const d = data && data.date;
+  return data && data.plumo === 'evening' && d === addDays(t, -1) && now.getHours() < SMALL_HOURS ? d : t;
+}
+
+// A moment as the clock shows it. iPhone then rings at that time wherever the person is.
+export const clockTime = (at) => ({ year: at.getFullYear(), month: at.getMonth() + 1, day: at.getDate(), hour: at.getHours(), minute: at.getMinutes() });
+
 // Is a day filled in enough that the evening reminder isn't needed?
 // All of the day's habits ticked; with none planned, anything logged. Daily "Don't forget" things must be ticked too;
 // one-offs may wait for weeks, so they don't count here.
@@ -56,7 +68,7 @@ export function dayDone(set, days, d) {
   if (keepFor(set, days, d).some((k) => k.every && !k.on)) return false;
   const due = habitsFor(set, days, d);
   if (due.length) return due.every((h) => log.h[h.id]);
-  return activeTrackers(set).some((t) => typedNumber(log, t.id)) || !!log.en;
+  return active(log);
 }
 
 // The words for each reminder, ending with what's open on "Don't forget". Pure, so it can be tested.
@@ -67,7 +79,7 @@ export function reminderText(kind, set, days, d, t = today()) {
   if (!open.length) return r;
   const line = open.length === 1 ? `Don’t forget: ${open[0]}.` : `${count(open.length, 'thing', 'things')} not to forget.`;
   const due = habitsFor(set, days, d);
-  const habitsDone = kind === 'evening' && d === t && due.length && due.every((h) => getDay(days, d).h[h.id]);
+  const habitsDone = kind === 'evening' && d <= t && due.length && due.every((h) => getDay(days, d).h[h.id]);
   return { ...r, body: habitsDone ? line : `${r.body} ${line}` };
 }
 
@@ -77,7 +89,7 @@ function baseText(kind, set, days, d, t) {
   if (kind === 'morning') {
     return { title: 'Good morning', body: set.today && set.today.one ? 'What’s the one thing for today?' : 'A minute to set up your day.' };
   }
-  if (d === t) {
+  if (d <= t) {
     const log = getDay(days, d);
     const due = habitsFor(set, days, d);
     const left = due.filter((h) => !log.h[h.id]).length;
@@ -92,14 +104,14 @@ export function planReminders(settings, set, days, now = new Date()) {
   const t = today();
   const out = [];
   for (let i = 0; i < DAYS_AHEAD; i += 1) {
-    const d = addDays(t, i);
-    const base = parse(d);
     for (const kind of ['morning', 'evening']) {
       const r = s[kind];
       if (!r.on) continue;
+      const base = parse(addDays(t, i));
+      const d = kind === 'evening' && r.h < SMALL_HOURS ? addDays(t, i - 1) : addDays(t, i);
       const at = new Date(base.getFullYear(), base.getMonth(), base.getDate(), r.h, r.m);
       if (at <= now) continue;
-      if (kind === 'evening' && d === t && dayDone(set, days, d)) continue; // already filled in
+      if (kind === 'evening' && d <= t && dayDone(set, days, d)) continue; // already filled in
       out.push({ kind, at, date: d, ...reminderText(kind, set, days, d, t) });
     }
   }

@@ -8,6 +8,7 @@ and `tests/README.md`. `docs/project-handoff.md` is a copy of the owner's handof
 - No analytics. Never send journal, gratitude or year-review text to the coach server.
 - The OpenAI API key lives only on the coach server (`server/`), never in the app.
 - Any change to the shape of stored data needs a step in `migrate()` in `src/utils.js` for data already saved.
+  Raise `DATA_VERSION` there too, so phones with an older Plumo leave the newer backup alone.
 - Never use `toISOString()` for dates (use the local-date helpers in `src/utils.js`).
 - Minimal dependencies: no state library, UI kit or navigation library.
 - Ask the owner before adding optional extras (date picker, custom trackers, saving coach chats, haptics, widgets).
@@ -16,6 +17,7 @@ and `tests/README.md`. `docs/project-handoff.md` is a copy of the owner's handof
 ## Current decisions (details and dates in `HANDOFF.md`)
 - Work on `main` (`launch-prep` was merged into it on 2 January 2027).
 - Free plan: 3 habits and 1 goal (`FREE` in `src/config.js`; use `freeWord` / `freeCount` for the wording).
+  Goals that have been reached don't count.
   Free accounts that already have more keep them but can't add until they're under the limit.
 - Forest green is the default palette (`DEFAULT_PALETTE` in `src/theme.js`); Clay and Ocean can be chosen in Account
   or on the first welcome page. App icons, opening screens, `assets/logo.svg` and the marketing page are Forest.

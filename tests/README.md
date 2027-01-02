@@ -26,8 +26,8 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 | `reading.js` | Reading target on only when a reading habit or goal is chosen; switched on in Customise Today |
 | `interact2.js` | Old `{set,days}` data opens and is split into per-year keys; Today trackers/energy/areas/calm/people (+undo); Week → Edit → Customise; check-ins; Goals |
 | `days.js` | Six weeks of daily use by tapping, then New Year: ticks, days logged, weeks, journal, a habit added later, midnight with the app open and the clock change, against a separate count (`node days.js <dir> America/New_York` for another time zone) |
-| `safety.js` (`keys`, `phones`, `file`) | Uploads that fail before the app closes, new recovery codes, password reset, two phones on one day, a wrong clock, a full phone, restoring a file and undoing it, bringing the backup back after unreadable data |
-| `corners.js` | The free limit through a second setup, started examples, half-typed things, a re-added habit, looking back at a past year |
+| `safety.js` (`keys`, `phones`, `both`, `file`) | Uploads that fail before the app closes, new recovery codes, password reset, two phones on one day, Edit open on one phone while another saves, a new backup started elsewhere, no connection while bringing a backup back, a backup from a newer Plumo, a wrong clock, a full phone, restoring a file and undoing it, bringing the backup back after unreadable data |
+| `corners.js` | The free limit through a second setup, started examples, a reached goal making room, Monday's check-in, half-typed things, a re-added habit, looking back at a past year |
 | `storage.js` | Per-year days keys, unchanged years not rewritten, unreadable settings or year → error screen, Try again, never overwritten |
 | `review.js` | December pop-up, snooze, year review, rollover to the next year (`node review.js <dir> free` for the free plan) |
 | `year.js` | Year view (Week \| Year): ways in (Today Day N, Week link, Goals link), 12 Monday-first month blocks, colours vs legend swatches, every Colour by option (legend/summary), day panel (‹ ›, never past today, Fill it in / Open this day), weeks view (53 unique weeks, 28 Dec in Jan, future disabled, Open this week → check-in title), year nav and December plan year, goals card status, empty states, free month view + paywall, dark mode |
@@ -37,7 +37,7 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 
 `tests/e2e/lib.js` holds the shared helpers (seed a signed-in preview account, read settings + all year keys, etc.).
 
-Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, the coach server, `lock.test.mjs`: when the lock asks again, `widget.test.mjs`: what the home screen widget shows and its ticks coming back, `widget-near.test.mjs`: the widget's quick ticks still fit expo-widgets, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
+Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, the coach server, `lock.test.mjs`: when the lock asks again, `widget.test.mjs`: what the home screen widget shows and its ticks coming back, `widget-near.test.mjs`: the widget's quick ticks still fit expo-widgets, `reminders-local-time.test.mjs`: the reminder time-zone step still fits expo-notifications, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
 
 `live.js` tests live mode: sign-up and password-reset codes, offline start, backup on several phones, the coach and
 account deletion, through the real coach server, with `mock-live.js` standing in for Supabase, RevenueCat and OpenAI.

@@ -60,6 +60,13 @@ assert.deepEqual(readTaps(back, 'someone-else', next), [], 'another account’s 
 assert.deepEqual(readTaps([null, {}, { props: { empty: 1 } }], uid, t), []);
 ok('ticks: on their own day, once, and only for this account');
 
+// After a flight the entries change day at the old midnight: the phone's own date at the tick decides.
+const west = { ...tap(plan[1], { h1: 1, k2: 0 }) }; west.props = { ...west.props, when: { h1: t, k2: t } };
+assert.deepEqual(readTaps([west], uid, t), [{ day: t, id: 'h1', on: true }], 'flew west: tomorrow’s list, today’s tick');
+const east = { ...tap(plan[0], { h1: 1, h2: 0 }) }; east.props = { ...east.props, when: { h1: next, h2: next } };
+assert.deepEqual(readTaps([east], uid, next), [{ day: t, id: 'h2', on: false }, { day: next, id: 'h1', on: true }], 'flew east: yesterday’s list, today’s tick');
+ok('ticks after a flight land on the day they were made');
+
 const undone = withTaps(r.set, r.days, [{ day: t, id: 'k2', on: false }]);
 assert.equal(undone.set.keep.find((k) => k.id === 'k2').done, null);
 ok('unticking on the widget works too');

@@ -8,7 +8,7 @@ import YearView from './Year';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import {
-  addDays, checkinInsights, DAY_LETTER, DAY_SHORT, fmtDay, fmtShort, fmtWeek, getDay, habitWeekText, monday, MOODS, mood, nid, parse, plannedInWeek, rate,
+  addDays, checkinInsights, checkinWeek, DAY_LETTER, DAY_SHORT, fmtDay, fmtShort, fmtWeek, getDay, habitWeekText, monday, MOODS, mood, nid, parse, plannedInWeek, rate,
   thousands, today, weekDates, weekMedals, weekStats,
 } from '../utils';
 
@@ -141,9 +141,13 @@ function AreaChart({ set, logs }) {
   );
 }
 
-function Checkin({ mon }) {
+function Checkin({ week }) {
   const th = useTheme();
   const { set, days, updateSet } = useStore();
+  // Chosen once, so it doesn't jump to this week while last week's is being filled in.
+  const [mon] = useState(() => (week === monday() ? checkinWeek(set, days) : week));
+  const last = week === monday() && mon < week;
+  const early = mon === monday() && today() <= addDays(mon, 1);
   const { open, setCoach } = useNav();
   const locked = mon > monday();
   const c = set.checkins[mon] || { mood: 0, good: '', hard: '', next: '' };
@@ -159,7 +163,7 @@ function Checkin({ mon }) {
   const { premium } = useBilling();
   return (
     <Card>
-      <T v="h3">{mon === monday() ? 'How was your week?' : `How was the week of ${fmtShort(mon)}?`}</T>
+      <T v="h3">{last ? 'How was last week?' : early ? 'How is your week going?' : mon === monday() ? 'How was your week?' : `How was the week of ${fmtShort(mon)}?`}</T>
       {locked ? (
         <T v="empty">This week hasn't happened yet.</T>
       ) : (
@@ -178,7 +182,7 @@ function Checkin({ mon }) {
           <T v="small">If you use a coach, it can read your check-in to help with your week.</T>
           <Input short next={hardRef} placeholder="What went well?" value={c.good} onChangeText={(v) => edit('good', v)} />
           <Input ref={hardRef} short next={nextRef} placeholder="What was hard?" value={c.hard} onChangeText={(v) => edit('hard', v)} />
-          <Input ref={nextRef} short placeholder="One focus for next week" value={c.next} onChangeText={(v) => edit('next', v)} />
+          <Input ref={nextRef} short placeholder={last ? 'One focus for this week' : 'One focus for next week'} value={c.next} onChangeText={(v) => edit('next', v)} />
         </>
       )}
       {!premium ? (
@@ -298,7 +302,7 @@ export default function Week() {
         </Card>
       )}
 
-      <Checkin mon={week} />
+      <Checkin key={`${week} ${today()}`} week={week} />
 
       <LinkBtn title={`See ${today().slice(0, 4)} at a glance →`} onPress={() => setWeekMode('year')} style={{ alignSelf: 'center' }} />
 
