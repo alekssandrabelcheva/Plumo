@@ -30,6 +30,7 @@ import Backup, { SyncGate } from './src/screens/Backup';
 import { SyncProvider } from './src/sync';
 import { cancelReminders, RemindersProvider } from './src/reminders';
 import { HealthProvider } from './src/health';
+import { LockProvider } from './src/lock';
 import Welcome from './src/screens/Welcome';
 import Review from './src/screens/Review';
 import QuickAdd from './src/screens/QuickAdd';
@@ -304,6 +305,9 @@ function Gate() {
   const { user, ready, signOut } = useAuth();
   // Signed out or account deleted: that account's reminders stop.
   const signedOut = ready && !user;
+  // Already signed in when Plumo started: the app lock asks. Just signed in with a password: it doesn't.
+  const wasIn = React.useRef(true);
+  if (signedOut) wasIn.current = false;
   React.useEffect(() => { if (signedOut) { hideOpening(); cancelReminders(); } }, [signedOut]);
   // Backup files made for sharing aren't locked: none stay behind.
   React.useEffect(cleanBackupFiles, [user && user.id]);
@@ -320,19 +324,21 @@ function Gate() {
   if (!ready) return <View style={{ flex: 1, backgroundColor: th.bg }} />;
   if (!user) return <Auth />;
   return (
-    <StoreProvider key={user.id} uid={user.id} onSignOut={signOut}>
-      <SyncProvider>
-        <SyncGate>
-          <NavProvider>
-            <HealthProvider>
-              <RemindersProvider>
-                <SafeShell />
-              </RemindersProvider>
-            </HealthProvider>
-          </NavProvider>
-        </SyncGate>
-      </SyncProvider>
-    </StoreProvider>
+    <LockProvider key={user.id} uid={user.id} startLocked={wasIn.current}>
+      <StoreProvider uid={user.id} onSignOut={signOut}>
+        <SyncProvider>
+          <SyncGate>
+            <NavProvider>
+              <HealthProvider>
+                <RemindersProvider>
+                  <SafeShell />
+                </RemindersProvider>
+              </HealthProvider>
+            </NavProvider>
+          </SyncGate>
+        </SyncProvider>
+      </StoreProvider>
+    </LockProvider>
   );
 }
 

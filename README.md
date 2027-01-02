@@ -166,6 +166,7 @@ The app id is `com.quietyear.plumo` on both stores (set in `app.json`). It can't
 
 - `App.js`: fonts, providers, header, bottom tab bar and the + sheet
 - `src/reminders.js`, `src/reminderPlan.js`: morning and evening reminders (expo-notifications)
+- `src/lock.js`, `src/lockRules.js`: app lock with Face ID, fingerprint or the phone’s passcode (expo-local-authentication)
 - `src/health.js`, `src/healthMath.js`: Apple Health (@kingstinct/react-native-healthkit) and Health Connect (react-native-health-connect)
 - `src/screens/QuickAdd.js`, `src/screens/Connected.js`: the + sheet; Reminders and Health cards on Account
 - `src/config.js`: prices, free-plan limits, keys and links

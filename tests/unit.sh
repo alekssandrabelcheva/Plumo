@@ -21,3 +21,5 @@ node tests/storePlans-copy.mjs
 node tests/deleteAccount.test.mjs
 node tests/coachServer.test.mjs
 TZ=Europe/Athens node tests/connected.test.mjs
+cp src/lockRules.js tests/tmp/lockRules.mjs
+node tests/lock.test.mjs

@@ -1,10 +1,12 @@
-// Account page cards: Reminders (morning and evening) and Apple Health / Health Connect.
-import React from 'react';
+// Account page cards: Reminders (morning and evening), the app lock and Apple Health / Health Connect.
+import React, { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { F, useTheme } from '../theme';
 import { useStore } from '../store';
-import { Btn, Card, LinkBtn, Notice, Row, SwitchRow, T } from '../components';
+import { Btn, Card, Chip, LinkBtn, Notice, Row, SwitchRow, T } from '../components';
 import { shiftTime, timeLabel, useReminders } from '../reminders';
+import { useLock } from '../lock';
+import { LOCK_AFTER } from '../lockRules';
 import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 import { since } from '../sync';
 import { COACH_URL } from '../coach';
@@ -53,6 +55,35 @@ export function RemindersCard() {
         </>
       ) : null}
       {!r.available ? <T v="small">In this preview nothing is sent. Reminders work in the phone app.</T> : null}
+    </Card>
+  );
+}
+
+export function LockCard() {
+  const l = useLock();
+  const [msg, setMsg] = useState('');
+  if (!l || !l.lock || !l.available) return null;
+  const { on, after } = l.lock;
+  const turn = async (v) => {
+    setMsg('');
+    const r = await l.turn(v);
+    if (r === 'none') setMsg('Set a passcode or screen lock on your phone first. Plumo uses the same one.');
+    else if (r === 'failed') setMsg('That didn’t work, so nothing changed. Try again.');
+  };
+  return (
+    <Card>
+      <T v="h3">App lock</T>
+      <SwitchRow label="Lock Plumo" sub={on ? `Asks for ${l.name} when Plumo starts.` : `Ask for ${l.name} when Plumo starts.`} value={on} onValueChange={turn} />
+      {on ? (
+        <View style={{ gap: 8 }}>
+          <T v="small">Ask again after time away</T>
+          <Row gap={8} style={{ flexWrap: 'wrap' }}>
+            {LOCK_AFTER.map((m) => <Chip key={m} label={m ? `${m} minutes` : 'Only when it starts'} active={after === m} onPress={() => l.setAfter(m)} />)}
+          </Row>
+        </View>
+      ) : null}
+      {msg ? <Notice>{msg}</Notice> : null}
+      {l.pretend ? <T v="small">In this preview, Unlock opens Plumo without asking. The phone app really asks.</T> : null}
     </Card>
   );
 }

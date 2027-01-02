@@ -59,6 +59,12 @@
       ],
       "expo-sharing",
       [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Plumo uses Face ID to unlock your planner."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",

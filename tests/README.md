@@ -32,11 +32,12 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 | `review.js` | December pop-up, snooze, year review, rollover to the next year (`node review.js <dir> free` for the free plan) |
 | `year.js` | Year view (Week \| Year): ways in (Today Day N, Week link, Goals link), 12 Monday-first month blocks, colours vs legend swatches, every Colour by option (legend/summary), day panel (‹ ›, never past today, Fill it in / Open this day), weeks view (53 unique weeks, 28 Dec in Jan, future disabled, Open this week → check-in title), year nav and December plan year, goals card status, empty states, free month view + paywall, dark mode |
 | `connected.js` | Bottom tab bar and + sheet (thought → journal, gratitude, habit tick, water); Reminders (switches, 15-minute steps, saved per phone); Apple Health preview (30 days filled, higher typed number kept, only targets that are on, Sleep, coaches off by default, top-up, Disconnect) |
+| `lock.js` | App lock: switch and choices in Account, locked at start, cover while away, 3 minutes / 5 minutes / only when it starts, half-typed words kept, no lock right after signing in. Face ID itself is only on a phone or simulator |
 | `logging.js` | Typeable tracker numbers (7342 → 7,342, paste, clear → 0, clamp 150,000), reading ±5, − disabled at 0, chips while focused, Was X · Undo, water glass taps, Energy Low/High, Week fixes, catch-up line variants and past-day footer chain, Goals number fields unchanged |
 
 `tests/e2e/lib.js` holds the shared helpers (seed a signed-in preview account, read settings + all year keys, etc.).
 
-Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, the coach server, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
+Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, the coach server, `lock.test.mjs`: when the lock asks again, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
 
 `live.js` tests live mode: sign-up and password-reset codes, offline start, backup on several phones, the coach and
 account deletion, through the real coach server, with `mock-live.js` standing in for Supabase, RevenueCat and OpenAI.

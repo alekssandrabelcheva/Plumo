@@ -31,6 +31,10 @@ Only if you connect it, Plumo reads steps, water, exercise, sleep and mindful mi
 targets. It never writes anything back. These numbers stay in your planner and its encrypted backup. Coaches see
 steps, water, exercise, sleep and mindful minutes, typed in or read from Health, only if you switch that on. They are never used for advertising or sold.
 
+## App lock
+If you switch it on, your phone checks your face, fingerprint or passcode. Plumo only learns whether it worked, and
+never receives or keeps that data.
+
 ## Reminders
 Reminders are scheduled on your phone. Nothing is sent to us.
 

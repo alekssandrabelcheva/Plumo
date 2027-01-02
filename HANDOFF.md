@@ -271,3 +271,19 @@ Chosen by the owner from a mockup.
 - Coaches get each habit's rule with its ticks ("Run: 2 (3 times a week)").
 - The marketing page's line about streaks was changed in the file, not published. Its screenshots still show the old wording.
 - Tests: `tests/e2e/plan.js`, and new checks in the utils, merge and connected tests.
+- Installed on the owner's iPhone on 2 January 2027, planner kept. The owner confirms changing and pausing a habit feels right. An evening reminder under the new rules hasn't been confirmed yet.
+
+## App lock (2 January 2027)
+Chosen by the owner, like a banking app: off at first, and when it's on Plumo always asks when it starts. Each person
+chooses whether it also asks after time away: 3 minutes (to begin with), 5 minutes, or only when it starts.
+- **Where:** Account → App lock → Lock Plumo. Free. Kept per phone in `plumo.lock.<uid>` (not synced, removed with the account).
+- **How:** `expo-local-authentication` (Face ID, Touch ID, fingerprint, and the phone's own passcode if that fails). No Plumo PIN.
+  Turning it on or off asks too. Signing in with a password doesn't ask a second time.
+- **Covered** while Plumo isn't in front, so the app switcher shows no planner. Pages stay open underneath, so half-typed words are kept.
+- **No passcode on the phone:** the switch says to set one. If the passcode is removed later, Plumo opens without asking.
+- It hides the planner; it doesn't encrypt what's saved on the phone.
+- Code: `src/lockRules.js` (when it asks again), `src/lock.js`, `LockCard` in `src/screens/Connected.js`. Tests: `tests/lock.test.mjs`, `tests/e2e/lock.js`.
+- It's a native change: `npx expo prebuild --clean --platform ios` before building. Android is untested, including whether the
+  cover shows in its app switcher.
+- Tested in the iPhone simulator: wrong face, Cancel, right face, app switcher, 10 seconds and 3 minutes away, leaving with the
+  question open, and the passcode page when Face ID isn't set up. Not installed on the owner's iPhone yet.

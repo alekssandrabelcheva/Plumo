@@ -82,6 +82,7 @@ run('acct', async () => {
   await shot(p, 'a-account'); console.log('✓ account page shows email and plan');
   await p.getByText('Back to Free (preview)').click(); await p.getByText('Free', { exact: true }).waitFor();
   await p.getByText('Restore purchases').click(); await p.getByText('No active subscription found.').waitFor(); console.log('✓ back to Free, restore says none');
+  await p.getByRole('switch', { name: 'Lock Plumo' }).click(); await p.getByText('Ask again after time away').waitFor();
   await p.getByText('Sign out').click();
   await p.getByText('Welcome back').waitFor(); assert.equal(await p.getByText('Create your account').count(), 0);
   console.log('✓ sign out opens on sign in (a planner exists on this device)');
@@ -89,6 +90,7 @@ run('acct', async () => {
   await p.getByText('That email and password don’t match.').waitFor();
   await p.getByPlaceholder('Password').click(); await p.keyboard.press('Control+A'); await p.keyboard.type('shortlongenough'); await p.getByText('Sign in', { exact: true }).click();
   await p.getByText('Year of').waitFor(); assert(await p.getByText('Legacy').isVisible()); console.log('✓ wrong password / sign in keeps data');
+  assert.equal(await p.getByText('Plumo is locked').count(), 0); console.log('✓ signing in with a password: the app lock doesn’t ask as well');
 
   await p.getByLabel('Account').click();
   await p.getByText('Delete account').click(); await p.getByText('Tap again to confirm').click();
