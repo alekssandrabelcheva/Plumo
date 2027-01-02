@@ -2,12 +2,12 @@
 // energy, a daily target, or days you logged anything. Lives on the Week tab (Week | Year).
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { areaColorOf, F, mix, ramp, useTheme } from '../theme';
+import { areaColorOf, F, mix, onColor, ramp, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
-import { Card, DateNav, Dot, LinkBtn, Locked, ProgressBar, Row, Seg, T, Tick } from '../components';
+import { Card, DateNav, MAX_GROW, Dot, LinkBtn, Locked, ProgressBar, Row, Seg, T, Tick } from '../components';
 import {
-  addDays, byKey, colourOptions, DAY_LETTER, firstLoggedDay, fmtDay, fmtShort, fmtWeek, getDay, goalPace, goalStatus,
+  active, addDays, byKey, colourOptions, DAY_LETTER, firstLoggedDay, fmtDay, fmtShort, fmtWeek, getDay, goalPace, goalStatus,
   LEGENDS, MONTHS, parse, pct, thousands, today, tracker, WEEK_LEGENDS, yearModel, yearWeekModel,
 } from '../utils';
 
@@ -80,8 +80,8 @@ const MonthBlock = React.memo(function MonthBlock({ year, m, pitch, model, colou
         style={{ width: pitch, height: pitch, alignItems: 'center', justifyContent: 'center' }}
       >
         <View style={[cellStyle(c, colours, th, { isSel, isToday, size, radius }), { alignItems: 'center', justifyContent: 'center' }]}>
-          {big && c.state !== 'b' ? (
-            <Text allowFontScaling={false} style={{ fontFamily: F.sans, fontSize: 12, color: c.state !== 'f' && c.lvl >= 3 ? th.bg : th.ink }}>{i + 1}</Text>
+          {big ? (
+            <Text allowFontScaling={false} style={{ fontFamily: F.sans, fontSize: 12, color: c.state === 'b' ? th.mute : c.state !== 'f' && c.lvl > 0 ? onColor(colours[c.lvl]) : th.ink }}>{i + 1}</Text>
           ) : null}
           {!big && due && due.has(d) ? <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: th.ink }} /> : null}
         </View>
@@ -100,7 +100,7 @@ const MonthBlock = React.memo(function MonthBlock({ year, m, pitch, model, colou
       onAccessibilityAction={big ? undefined : () => focusDay && onSelect(focusDay)}
       style={{ width: pitch * 7 }}
     >
-      <Text style={{ fontFamily: F.sansMed, fontSize: big ? 14 : 12, color: current ? th.ink : th.mute, height: big ? 22 : 18, marginBottom: 4 }}>
+      <Text maxFontSizeMultiplier={big ? MAX_GROW : 1.1} style={{ fontFamily: F.sansMed, fontSize: big ? 14 : 12, color: current ? th.ink : th.mute, height: big ? 22 : 18, marginBottom: 4 }}>
         {big ? `${MONTH_NAMES[m]} ${year}` : MONTHS[m]}
       </Text>
       {big ? (
@@ -195,7 +195,7 @@ function DayPanel({ d, set, days, first, t, onMove, onOpen, year }) {
     if (v > 0) parts.push(`${tr.name} ${thousands(v)}`);
   });
   const dueGoals = set.sample ? [] : set.goals.filter((g) => g.due === d);
-  const empty = !Object.values(log.h).some(Boolean) && !Object.values(log.tr).some((v) => v > 0) && log.en == null && !log.top[0].t.trim() && !log.jr.trim() && !log.gr.trim() && !Object.values(log.calm).some(Boolean) && !Object.keys(log.ar).length;
+  const empty = !active(log) && !set.trackers.some((tr) => log.tr[tr.id] > 0);
   return (
     <View style={{ borderTopWidth: 0.5, borderTopColor: th.line, paddingTop: 10, gap: 6 }} accessibilityLiveRegion="polite">
       <DateNav label={label} onPrev={canPrev ? () => onMove(prev) : null} onNext={canNext ? () => onMove(next) : null} />
@@ -229,7 +229,7 @@ function WeeksGrid({ rows, colours, sel, onSelect, after }) {
       {rows.map((r, m) => (
         <React.Fragment key={m}>
         <Row gap={8}>
-          <Text style={{ width: 30, fontFamily: F.sansMed, fontSize: 12, color: th.mute }}>{MONTHS[m]}</Text>
+          <Text maxFontSizeMultiplier={1.1} style={{ width: 30, fontFamily: F.sansMed, fontSize: 12, color: th.mute }}>{MONTHS[m]}</Text>
           {Array.from({ length: 5 }, (_, i) => {
             const w = r[i];
             if (!w) return <View key={i} style={{ flex: 1, maxWidth: 56 }} />;
@@ -352,7 +352,7 @@ export default function YearView() {
           {premium ? (
             <Row gap={0}>
               {arrow(-1, year > firstYear, () => { setSel(null); setYearShown(year - 1); })}
-              <Text accessibilityRole="header" style={{ fontFamily: F.serif, fontSize: 24, color: th.ink, minWidth: 64, textAlign: 'center' }}>{year}</Text>
+              <Text accessibilityRole="header" style={{ fontFamily: F.serif, fontSize: 24, color: th.ink, minWidth: 64, textAlign: 'center', fontVariant: ['lining-nums'] }}>{year}</Text>
               {arrow(1, year < maxYear, () => { setSel(null); setYearShown(year + 1); })}
             </Row>
           ) : null}

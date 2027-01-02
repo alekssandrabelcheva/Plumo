@@ -1,7 +1,8 @@
 // Pure planning for morning and evening reminders (no phone APIs, so it can be unit tested).
-import { activeTrackers, addDays, getDay, keepFor, parse, today } from './utils';
+import { activeTrackers, addDays, getDay, keepFor, parse, today, typedNumber } from './utils';
 
-const DAYS_AHEAD = 14;
+// iPhone keeps at most 64 waiting notifications: two a day for 30 days fit.
+const DAYS_AHEAD = 30;
 
 export const REMINDER_DEFAULTS = {
   morning: { on: false, h: 8, m: 0 },
@@ -54,7 +55,7 @@ export function dayDone(set, days, d) {
   const log = getDay(days, d);
   if (keepFor(set, days, d).some((k) => k.every && !k.on)) return false;
   if (set.habits.length) return set.habits.every((h) => log.h[h.id]);
-  return activeTrackers(set).some((t) => (log.tr[t.id] || 0) > 0) || !!log.en;
+  return activeTrackers(set).some((t) => typedNumber(log, t.id)) || !!log.en;
 }
 
 // The words for each reminder, ending with what's open on "Don't forget". Pure, so it can be tested.

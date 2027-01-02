@@ -5,6 +5,15 @@ export function planYearFor(t = today()) {
   const y = Number(t.slice(0, 4));
   return t.slice(5, 7) === '12' ? y + 1 : y;
 }
+const thisYear = (t) => Number(t.slice(0, 4));
+// The year to plan after this one. Someone back after a long break plans the year they're in.
+export function nextPlanYear(set, t = today()) {
+  return Math.max(set.year + 1, thisYear(t));
+}
+// The due date a new goal starts with: the end of the plan year, or of this year if that one is over.
+export function newGoalDue(set, t = today()) {
+  return `${Math.max(set.year, thisYear(t))}-12-31`;
+}
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -92,6 +101,20 @@ export function thousands(n) {
   return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? `.${f}` : '');
 }
 
+// Reads a typed number: "5,000" and "5.000" are five thousand, "7,5" and "7.5" seven and a half. NaN if there is none.
+export function readNumber(text) {
+  const s = String(text == null ? '' : text).replace(/[\s\u00a0']/g, '');
+  if (/^[1-9]\d{0,2}([.,]\d{3})+$/.test(s)) return Number(s.replace(/[.,]/g, ''));
+  const last = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+  if (last < 0) return parseFloat(s);
+  return parseFloat(`${s.slice(0, last).replace(/[.,]/g, '')}.${s.slice(last + 1)}`);
+}
+
+// A daily goal as it's saved: whole numbers, or one decimal where the target has them (sleep).
+export function wholeGoal(t, v) {
+  return Math.min(t.max || Infinity, Math.max(1, t.dec ? Math.round(v * 10) / 10 : Math.round(v)));
+}
+
 export function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
 }
@@ -150,7 +173,7 @@ export function defaults(year = planYearFor()) {
   return {
     year,
     today: Object.fromEntries(TODAY_SECTIONS.map((x) => [x.id, x.start])),
-    reviews: {}, // year -> { answers, word, snooze, done, goals }
+    reviews: {}, // year -> { answers, word, snooze, done, goals, planWord, habits }
     sample: true,
     onboarded: false, // false until the welcome setup is finished or skipped
     trackers: DEFAULT_TRACKERS.map((t) => ({ ...t, on: t.start !== false })),
@@ -218,6 +241,8 @@ export function migrate(input) {
       snooze: isValidIso(r.snooze) ? r.snooze : null,
       done: !!r.done,
       goals: arr(r.goals) ? r.goals.filter(obj) : [],
+      planWord: str(r.planWord), // that year's word, kept with the review
+      habits: arr(r.habits) ? r.habits.filter((h) => obj(h) && typeof h.id === 'string' && typeof h.name === 'string') : [], // and its habits
     };
   }
   s.word = str(s.word);
@@ -263,6 +288,8 @@ export function migrate(input) {
         unit: str(g.unit),
         due: isValidIso(g.due) ? g.due : `${s.year}-12-31`,
         ms: arr(g.ms) ? g.ms.filter(obj).map((m) => ({ id: str(m.id, nid('m')), t: str(m.t), d: !!m.d })) : [],
+        // `from` (the day it was added) came later: goals saved before it are paced from 1 January.
+        ...(isValidIso(g.from) ? { from: g.from } : {}),
       }))
     : d.goals;
 
@@ -273,7 +300,7 @@ export function migrate(input) {
   s.trackers = DEFAULT_TRACKERS.map((t) => {
     const m = savedT.find((x) => x.id === t.id);
     const on = m && typeof m.on === 'boolean' ? m.on : t.start !== false;
-    return { ...t, goal: m && num(m.goal, 0) > 0 ? m.goal : t.goal, on };
+    return { ...t, goal: m && num(m.goal, 0) > 0 ? Math.min(t.max, m.goal) : t.goal, on };
   });
 
   s.people = arr(s.people)
@@ -281,7 +308,7 @@ export function migrate(input) {
         id: str(p.id, nid('p')),
         name: str(p.name),
         every: [3, 7, 14, 30].includes(p.every) ? p.every : 7,
-        last: isValidIso(p.last) && p.last <= today() ? p.last : null,
+        last: isValidIso(p.last) ? (p.last <= today() ? p.last : today()) : null, // later than today: flew west
         prev: isValidIso(p.prev) ? p.prev : null, // the date before the last tap, so it can be undone
       }))
     : [];
@@ -315,6 +342,7 @@ export function blank(date) {
     tr: {},
     calm: {},
     k: {}, // daily "Don't forget" things ticked on this day
+    hf: {}, // tracker id -> the number Health filled in, so it isn't taken for something the person did
   };
 }
 
@@ -334,6 +362,7 @@ export function norm(day, date) {
     tr: obj(day.tr) ? Object.fromEntries(Object.entries(day.tr).map(([k, v]) => [k, Math.max(0, Number(v) || 0)])) : {},
     calm: obj(day.calm) ? day.calm : {},
     k: obj(day.k) ? day.k : {},
+    hf: obj(day.hf) ? day.hf : {},
   };
 }
 
@@ -350,8 +379,11 @@ export function firstTick(days) {
 }
 
 // Does a habit count on this day? Not before it was added, unless that day was ticked anyway.
-function habitCounts(h, d, log) {
-  return !h.from || h.from <= d || !!log.h[h.id];
+// starts (see habitStarts): habits from before `from` was saved count from their first tick in the year view.
+function habitCounts(h, d, log, starts) {
+  if (log.h[h.id]) return true;
+  if (h.from) return h.from <= d;
+  return !starts || !starts[h.id] || starts[h.id] <= d;
 }
 
 export function weekStats(set, days, mon) {
@@ -404,10 +436,16 @@ export function pct(goal) {
   return clamp(goal.cur / goal.target, 0, 1);
 }
 
+// Did the person enter this number themselves? (Health fills numbers in on days nobody opened Plumo.)
+export function typedNumber(log, id) {
+  return (log.tr[id] || 0) > 0 && log.hf[id] !== log.tr[id];
+}
+
+// Did the person log anything on this day?
 export function active(log) {
   return (
     Object.values(log.h).some(Boolean) ||
-    Object.values(log.tr).some((v) => v > 0) ||
+    Object.keys(log.tr).some((id) => typedNumber(log, id)) ||
     Object.values(log.calm).some(Boolean) ||
     Object.values(log.k).some(Boolean) ||
     log.top.some((x) => x.d) ||
@@ -623,10 +661,37 @@ export function yearStats(set, days, year, t = today()) {
   out.energy = out.energyN ? out.energySum / out.energyN : null;
   const best = out.months.reduce((b, m, i) => (m.active > (b < 0 ? 0 : out.months[b].active) ? i : b), -1);
   out.bestMonth = best >= 0 ? MONTHS[best] : null;
-  out.goalsDone = set.goals.filter((g) => g.target > 0 && g.cur >= g.target).length;
-  out.goals = set.goals.length;
-  out.milestones = set.goals.reduce((n, g) => n + g.ms.filter((m) => m.d).length, 0);
+  // A past year's goals are the ones kept with its review.
+  const goals = year < set.year ? (set.reviews[year] || {}).goals || [] : set.goals;
+  out.goalsDone = goals.filter((g) => g.target > 0 && g.cur >= g.target).length;
+  out.goals = goals.length;
+  out.milestones = goals.reduce((n, g) => n + (g.ms || []).filter((m) => m.d).length, 0);
   return out;
+}
+
+// Your own goals. An example counts once you've started it.
+export function ownGoals(s) {
+  return s.sample ? s.goals.filter((g) => g.cur > 0 || g.ms.some((m) => m.d)) : s.goals;
+}
+
+// Example goals are replaced by the first goal of your own; the ones you started stay.
+export function dropExamples(s) {
+  s.goals = ownGoals(s);
+  s.sample = false;
+}
+
+// Keeps how a year ended (its goals and word) with its review, before the next year's plan takes over.
+export function keepYear(s) {
+  const r = s.reviews[s.year] || { answers: {}, word: '', snooze: null, done: false, goals: [] };
+  if (!s.sample) r.goals = s.goals.map((g) => ({ title: g.title, cur: g.cur, target: g.target, unit: g.unit }));
+  r.planWord = s.word;
+  r.habits = s.habits.map((h) => ({ id: h.id, name: h.name, area: h.area }));
+  s.reviews[s.year] = r;
+}
+
+// Years before the plan year that can be looked back on, newest first.
+export function pastReviews(set) {
+  return Object.keys(set.reviews).map(Number).filter((y) => y < set.year).sort((a, b) => b - a);
 }
 
 export const REVIEW_QUESTIONS = [
@@ -698,7 +763,7 @@ export const byKey = (by) => `${by.kind}:${by.id || ''}`;
 export function dayValue(set, log, by, starts, d) {
   switch (by.kind) {
     case 'habits': {
-      const hs = set.habits.filter((h) => (starts[h.id] ? starts[h.id] <= d : habitCounts(h, d, log)));
+      const hs = set.habits.filter((h) => habitCounts(h, d, log, starts));
       if (!hs.length) return null;
       return hs.filter((h) => log.h[h.id]).length / hs.length;
     }
@@ -816,7 +881,7 @@ export function yearWeekModel(set, days, year, by, t = today()) {
         let done = 0;
         let tot = 0;
         cnt.forEach((d, i) => {
-          const hs = set.habits.filter((h) => (starts[h.id] ? starts[h.id] <= d : habitCounts(h, d, logs[i])));
+          const hs = set.habits.filter((h) => habitCounts(h, d, logs[i], starts));
           tot += hs.length;
           done += hs.filter((h) => logs[i].h[h.id]).length;
         });
@@ -855,9 +920,10 @@ export function emptyDaysBefore(days, t = today()) {
   return out;
 }
 
-// Goal pace: share of the way from 1 January to the due date.
+// Goal pace: share of the way to the due date, from 1 January or from the day it was added if that's later.
 export function goalPace(g, year, t = today()) {
-  const start = `${year}-01-01`;
+  const jan = `${year}-01-01`;
+  const start = isValidIso(g.from) && g.from > jan ? g.from : jan;
   const due = isValidIso(g.due) ? g.due : `${year}-12-31`;
   return clamp(diffDays(start, t) / Math.max(1, diffDays(start, due)), 0, 1);
 }

@@ -1,14 +1,14 @@
 // Backup and sync. The planner is encrypted on the phone (see vault.js) and kept in one
 // row per account on the server (Supabase table `backups`, see supabase/backups.sql).
-// Every phone merges what it has with the backup: for the settings and for each day,
-// the most recent change wins. Days are never deleted by a merge.
+// Every phone merges what it has with the backup field by field (see merge.js), so changes made
+// on two phones are both kept. Days are only removed when a whole planner is restored from a file.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AUTH_MODE, getSupabase, useAuth } from './auth';
 import { useStore } from './store';
 import * as V from './vault';
-import { mergeSnaps } from './merge';
+import { adoptPlan, mergeSnaps, replaceSnap } from './merge';
 export { mergeSnaps };
 
 // The password typed at sign-in or sign-up, held in memory only, so the backup can be
@@ -65,7 +65,7 @@ export const cloud = {
   },
 };
 
-const payload = (s) => ({ v: 1, set: s.set, setT: s.setT, days: s.days, dayT: s.dayT });
+const payload = (s) => ({ v: 1, gen: s.gen || 0, set: s.set, setT: s.setT, days: s.days, dayT: s.dayT });
 const isOffline = (e) => /network|fetch|timed? ?out|connection|offline/i.test(String((e && e.message) || e));
 
 const SyncCtx = createContext(null);
@@ -77,7 +77,10 @@ export function SyncProvider({ children }) {
   const storeRef = useRef(store);
   storeRef.current = store;
 
-  // vault: { dk (base64), code (or null if unknown on this phone), codeSaved }
+  // vault: { dk (base64), code (or null if unknown on this phone), codeSaved } and, until the next upload
+  // has worked: pend (new locked copies of the key), replace ("start a new backup": overwrite, don't merge)
+  // and adopt (first unlock on this phone: the backup's plan is the real one). They are saved with the key,
+  // because closing the app in between would otherwise leave a backup nobody can open.
   const [vault, setVaultState] = useState(undefined);
   const vaultRef = useRef(undefined);
   const [status, setStatus] = useState({ state: 'starting' });
@@ -86,9 +89,7 @@ export function SyncProvider({ children }) {
   const [firstCheck, setFirstCheck] = useState(store.fresh ? 'waiting' : 'done');
   const meta = useRef({ rev: null, at: 0 });
   const keysRef = useRef(null); // the locked copies of the data key, as last seen
-  const pendingKeys = useRef(null); // new locked copies still to upload
-  const replaceRemote = useRef(false); // "start a new backup": overwrite, don't merge
-  const preferRemote = useRef(false); // first unlock on this phone: the backup's plan wins
+  const codeChecked = useRef(null); // the locked copy this phone's recovery code was last tried on
   const busy = useRef(false);
   const again = useRef(false);
   const stopped = useRef(false);
@@ -98,10 +99,14 @@ export function SyncProvider({ children }) {
       vaultRef.current = v;
       setVaultState(v);
       if (v) await AsyncStorage.setItem(vaultKey(uid), JSON.stringify(v));
-      else await AsyncStorage.removeItem(vaultKey(uid));
+      else {
+        await AsyncStorage.removeItem(vaultKey(uid));
+        storeRef.current.setAgreed(null);
+      }
     },
     [uid]
   );
+  const patchVault = useCallback((x) => (vaultRef.current ? setVault({ ...vaultRef.current, ...x }) : null), [setVault]);
   const saveMeta = useCallback((m) => {
     meta.current = { ...meta.current, ...m };
     AsyncStorage.setItem(metaKey(uid), JSON.stringify(meta.current)).catch(() => {});
@@ -110,22 +115,25 @@ export function SyncProvider({ children }) {
   const syncNow = useCallback(async () => {
     const v = vaultRef.current;
     if (!v || stopped.current) return;
+    // A planner was just restored from a file: wait while that can still be undone.
+    if (storeRef.current.undo && storeRef.current.snapshot().replace) return;
     if (busy.current) {
       again.current = true;
       return;
     }
     busy.current = true;
     setStatus((s) => ({ ...s, state: 'syncing' }));
-    const dk = V.fromB64(v.dk);
     try {
       for (let tries = 0; tries < 4; tries++) {
         const row = await cloud.get(uid);
         if (row) keysRef.current = row.keys;
+        const flags = vaultRef.current;
+        if (!flags) return;
+        const dk = V.fromB64(flags.dk);
         const local = storeRef.current.snapshot();
-        if (preferRemote.current) local.setT = 0;
         let merged = local;
         let toRemote = true;
-        if (row && !replaceRemote.current) {
+        if (row && !flags.replace) {
           let remote;
           try {
             remote = V.decryptData(dk, uid, row.data);
@@ -135,23 +143,46 @@ export function SyncProvider({ children }) {
             setStatus({ state: 'locked', at: meta.current.at });
             return;
           }
-          const m = mergeSnaps(local, remote);
-          merged = m.merged;
-          toRemote = m.toRemote;
-          if (m.toLocal) storeRef.current.applyMerged(merged);
-          preferRemote.current = false;
+          // A planner restored here replaces the backup once, and only if the backup was open at the time.
+          if (local.replace && !flags.adopt && (remote.gen || 0) < local.gen) {
+            merged = replaceSnap(local, remote);
+            if (merged !== local) storeRef.current.applyMerged(merged);
+          } else {
+            storeRef.current.replaceDone();
+            const m = mergeSnaps(flags.adopt ? adoptPlan(local, remote) : local, remote);
+            merged = m.merged;
+            toRemote = m.toRemote;
+            if (m.toLocal || flags.adopt) storeRef.current.applyMerged(merged);
+            storeRef.current.setAgreed(remote);
+            if (flags.adopt) await patchVault({ adopt: undefined });
+          }
+          // A new code made on another phone: this phone's old one no longer works, so stop showing it.
+          const rc = JSON.stringify(row.keys && row.keys.rc);
+          if (flags.code && !(flags.pend && flags.pend.rc) && codeChecked.current !== rc) {
+            if (V.unlockWithCode(row.keys, uid, flags.code)) codeChecked.current = rc;
+            else await patchVault({ code: null, codeSaved: true });
+          }
         }
-        if (!toRemote && !pendingKeys.current) {
+        if (!toRemote && !flags.pend) {
           saveMeta({ rev: row.rev, at: Date.now() });
           setStatus({ state: 'ok', at: Date.now() });
           return;
         }
-        const keys = pendingKeys.current || keysRef.current;
+        const keys = { ...((row && row.keys) || {}), ...(flags.pend || {}) };
+        if (!keys.pw && !keys.rc) {
+          // Nothing could ever open this backup: don't pretend it's safe. Ask to set it up again.
+          await setVault(null);
+          setStatus({ state: 'off', at: 0 });
+          return;
+        }
         try {
           const rev = await cloud.put(uid, { keys, data: V.encryptData(dk, uid, payload(merged)) }, row ? row.rev : null);
           keysRef.current = keys;
-          pendingKeys.current = null;
-          replaceRemote.current = false;
+          storeRef.current.setAgreed(merged);
+          // Unless something newer was set while this was uploading.
+          const now = vaultRef.current;
+          if (now && (now.pend || now.replace || now.adopt) && now.pend === flags.pend) await patchVault({ pend: undefined, replace: undefined, adopt: undefined });
+          if (local.replace && storeRef.current.snapshot().gen === local.gen) storeRef.current.replaceDone();
           saveMeta({ rev, at: Date.now() });
           setStatus({ state: 'ok', at: Date.now() });
           return;
@@ -171,42 +202,62 @@ export function SyncProvider({ children }) {
         setTimeout(() => syncNow(), 0);
       }
     }
-  }, [uid, setVault, saveMeta]);
+  }, [uid, setVault, patchVault, saveMeta, removeDeleted]);
 
   // Opens the backup with a password or recovery code, or starts one if there is none.
   // Returns 'ok', 'wrong' (doesn't unlock it) or throws when the server can't be reached.
   const connect = useCallback(
     async ({ password, code, startNew }) => {
       const row = await cloud.get(uid);
-      if (row && !startNew) {
+      if (row && (row.keys && (row.keys.pw || row.keys.rc)) && !startNew) {
         let dk = password ? await V.unlockWithPassword(row.keys, uid, password) : null;
         const byCode = !dk && code ? V.unlockWithCode(row.keys, uid, code) : null;
         if (!dk && !byCode) return 'wrong';
         keysRef.current = row.keys;
-        // This phone has never synced, so its plan is at most a fresh setup made while the backup
-        // was locked. It must not replace the real habits and goals. Days are merged as always.
-        if (meta.current.rev == null) preferRemote.current = true;
+        let pend;
         if (byCode) {
           dk = byCode;
           // Unlocked with the code (say, after a password reset): lock it with the
           // current password too, so the code isn't needed next time.
-          if (password) pendingKeys.current = { ...row.keys, pw: (await V.lockKey(dk, uid, { password })).pw };
+          if (password) pend = { pw: (await V.lockKey(dk, uid, { password })).pw };
         }
         const typed = byCode ? V.normaliseCode(code).match(/.{5}/g).join('-') : null;
-        await setVault({ dk: V.toB64(dk), code: typed, codeSaved: true });
+        // This phone has never synced, so its plan is at most a fresh setup made while the backup
+        // was locked. It must not replace the real habits and goals: see adoptPlan.
+        await setVault({ dk: V.toB64(dk), code: typed, codeSaved: true, pend, adopt: meta.current.rev == null || storeRef.current.snapshot().replace || undefined });
       } else {
         if (!password) return 'wrong';
         const dk = V.newDataKey();
         const newCode = V.newRecoveryCode();
-        pendingKeys.current = await V.lockKey(dk, uid, { password, code: newCode });
-        replaceRemote.current = !!row;
-        await setVault({ dk: V.toB64(dk), code: newCode, codeSaved: false });
+        const pend = await V.lockKey(dk, uid, { password, code: newCode });
+        await setVault({ dk: V.toB64(dk), code: newCode, codeSaved: false, pend, replace: !!row || undefined });
       }
+      if (password && password === pendingPassword) pendingPassword = null;
       await syncNow();
       return 'ok';
     },
     [uid, setVault, syncNow]
   );
+
+  // Signed in again after a password reset, on a phone that still has the key: lock the key with the
+  // new password. The password stays in memory until that is saved here; the upload can come later.
+  const relocking = useRef(false);
+  const relock = useCallback(async () => {
+    const pw = pendingPassword;
+    if (!pw || !keysRef.current || !vaultRef.current || relocking.current) return;
+    relocking.current = true;
+    try {
+      if (!(await V.unlockWithPassword(keysRef.current, uid, pw)) && vaultRef.current) {
+        const key = (await V.lockKey(V.fromB64(vaultRef.current.dk), uid, { password: pw })).pw;
+        await patchVault({ pend: { ...(vaultRef.current.pend || {}), pw: key } });
+        if (pendingPassword === pw) pendingPassword = null;
+        await syncNow();
+      } else if (pendingPassword === pw) pendingPassword = null;
+    } finally {
+      relocking.current = false;
+    }
+  }, [uid, patchVault, syncNow]);
+  useEffect(() => { if (status.state === 'ok' && pendingPassword) relock().catch(() => {}); }, [status, relock]);
 
   // Start: load what this phone knows, then unlock with the sign-in password if needed.
   useEffect(() => {
@@ -221,14 +272,7 @@ export function SyncProvider({ children }) {
         setVaultState(v);
         if (v) {
           await syncNow();
-          // Signed in again after a password reset, on a phone that still has the key:
-          // lock the key with the new password.
-          const pw = pendingPassword;
-          if (pw && keysRef.current && !(await V.unlockWithPassword(keysRef.current, uid, pw)) && vaultRef.current) {
-            pendingKeys.current = { ...keysRef.current, pw: (await V.lockKey(V.fromB64(vaultRef.current.dk), uid, { password: pw })).pw };
-            await syncNow();
-          }
-          pendingPassword = null;
+          await relock();
         } else if (pendingPassword) {
           const pw = pendingPassword;
           const r = await connect({ password: pw });
@@ -237,7 +281,7 @@ export function SyncProvider({ children }) {
         } else {
           const row = await cloud.get(uid);
           if (row) keysRef.current = row.keys;
-          setStatus({ state: row ? 'locked' : 'off', at: 0 });
+          setStatus({ state: row && row.keys ? 'locked' : 'off', at: 0 });
         }
         if (alive) setFirstCheck('done');
       } catch (e) {
@@ -255,9 +299,10 @@ export function SyncProvider({ children }) {
   const firstSaves = useRef(store.saves);
   useEffect(() => {
     if (store.saves === firstSaves.current || !vaultRef.current) return undefined;
+    if (store.undo && store.snapshot().replace) return undefined; // runs again when Undo goes away
     const t = setTimeout(syncNow, 4000);
     return () => clearTimeout(t);
-  }, [store.saves, syncNow]);
+  }, [store.saves, store.undo, syncNow]);
 
   // Coming back to the app: fetch what other phones saved. Leaving: upload now.
   useEffect(() => {
@@ -293,14 +338,14 @@ export function SyncProvider({ children }) {
 
   const newCode = useCallback(async () => {
     const v = vaultRef.current;
-    if (!v || !keysRef.current) return;
+    if (!v) return;
     const code = V.newRecoveryCode();
-    pendingKeys.current = { ...keysRef.current, rc: (await V.lockKey(V.fromB64(v.dk), uid, { code })).rc };
-    await setVault({ ...v, code, codeSaved: false });
+    const { rc } = await V.lockKey(V.fromB64(v.dk), uid, { code });
+    await patchVault({ code, codeSaved: false, pend: { ...((vaultRef.current || {}).pend || {}), rc } });
     await syncNow();
-  }, [uid, setVault, syncNow]);
+  }, [uid, patchVault, syncNow]);
 
-  const markCodeSaved = useCallback(() => vaultRef.current && setVault({ ...vaultRef.current, codeSaved: true }), [setVault]);
+  const markCodeSaved = useCallback(() => patchVault({ codeSaved: true }), [patchVault]);
   const stop = useCallback(() => {
     stopped.current = true;
   }, []);
@@ -321,7 +366,7 @@ export function SyncProvider({ children }) {
       else if (pendingPassword) {
         if ((await connect({ password: pendingPassword })) === 'ok') pendingPassword = null;
         else setStatus({ state: 'locked', at: 0 });
-      } else setStatus({ state: row ? 'locked' : 'off', at: 0 });
+      } else setStatus({ state: row && row.keys ? 'locked' : 'off', at: 0 });
       setFirstCheck('done');
     } catch (e) {
       setFirstCheck('offline');
@@ -333,6 +378,8 @@ export function SyncProvider({ children }) {
       status,
       on: !!vault,
       code: vault ? vault.code : null,
+      // A new code only opens the backup once it has been uploaded.
+      codeWaiting: !!(vault && vault.pend && vault.pend.rc),
       codeSaved: vault ? !!vault.codeSaved : true,
       firstCheck,
       hasPendingPassword: () => !!pendingPassword,

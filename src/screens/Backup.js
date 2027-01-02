@@ -3,10 +3,10 @@ import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { F, useTheme } from '../theme';
 import { useAuth } from '../auth';
 import { useNav, useStore } from '../store';
-import { statusLine, useSync } from '../sync';
+import { since, statusLine, useSync } from '../sync';
 import { pickBackupFile, readBackupFile, saveBackupFile } from '../backupFile';
 import { fmtDate } from '../utils';
-import { Btn, Card, ConfirmLink, Input, LinkBtn, Row, Screen, T } from '../components';
+import { Btn, Card, ConfirmLink, Input, LinkBtn, Notice, Row, Screen, T } from '../components';
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, Menlo, monospace' });
 
@@ -15,6 +15,7 @@ export function UnlockForm({ onSkip }) {
   const th = useTheme();
   const sync = useSync();
   const { checkPassword } = useAuth();
+  const { fresh } = useStore();
   // Just signed in and still locked: that password was tried and doesn't open it, so a reset came between.
   const [useCode, setUseCode] = useState(() => sync.hasPendingPassword());
   const [pw, setPw] = useState('');
@@ -87,14 +88,16 @@ export function UnlockForm({ onSkip }) {
           onSubmitEditing={unlock}
         />
       ) : null}
-      {msg ? <T v="label" c={th.danger}>{msg}</T> : null}
+      {msg ? <Notice>{msg}</Notice> : null}
       <Row gap={16} style={{ flexWrap: 'wrap' }}>
         <Btn kind="fill" title={busy ? 'Unlocking…' : 'Unlock'} onPress={unlock} disabled={busy} />
         {busy ? <ActivityIndicator color={th.mute} /> : null}
       </Row>
       <LinkBtn title={useCode ? 'Use a password instead' : 'I reset my password: use my recovery code'} onPress={() => { setUseCode(!useCode); setMsg(''); }} />
       <View style={{ gap: 2, paddingTop: 8 }}>
-        <T v="small">Lost your recovery code too? You can start a new backup from what’s on this phone. The old backup is replaced and can’t be opened again.</T>
+        <T v="small">{fresh
+          ? 'Lost your recovery code too? You can begin again with an empty planner. The old backup is replaced and can’t be opened again.'
+          : 'Lost your recovery code too? You can start a new backup from what’s on this phone. The old backup is replaced and can’t be opened again.'}</T>
         <ConfirmLink label="Start a new backup" onConfirm={startNew} />
       </View>
       {onSkip ? <LinkBtn title="Not now" color={th.mute} onPress={onSkip} /> : null}
@@ -159,6 +162,9 @@ export function BackupNudge() {
   } else if (st === 'off') {
     text = 'Back up your planner, so it’s safe if you lose or change your phone.';
     action = 'Turn on backup';
+  } else if ((st === 'error' || st === 'offline') && sync.status.at && Date.now() - sync.status.at > 3 * 86400000) {
+    text = `Your last backup was ${since(sync.status.at)}. Plumo keeps trying.`;
+    action = 'See backup';
   } else return null;
   return (
     <Card style={{ gap: 6 }}>
@@ -238,7 +244,7 @@ export default function Backup() {
             <T v="h3">Turn on backup</T>
             <T v="small">Enter your password. It locks your backup, so only you can open it.</T>
             <Input value={pw} onChangeText={setPw} placeholder="Password" secureTextEntry autoCapitalize="none" accessibilityLabel="Password" onSubmitEditing={turnOn} />
-            {msg ? <T v="label" c={th.danger}>{msg}</T> : null}
+            {msg ? <Notice>{msg}</Notice> : null}
             <Btn kind="fill" title={busy ? 'Turning on…' : 'Turn on backup'} onPress={turnOn} disabled={busy || !pw} style={{ alignSelf: 'flex-start' }} />
           </>
         ) : (
@@ -261,6 +267,7 @@ export default function Backup() {
               <T v="small">
                 If you ever reset your password, this code unlocks your backup. Keep it somewhere safe away from this phone, like a password manager or on paper. We can’t recover it for you.
               </T>
+              {sync.codeWaiting ? <T v="small" c={th.deep}>This code works once your next backup has gone through.</T> : null}
               {sync.codeSaved ? (
                 <T v="small" c={th.deep}>Saved. Thank you.</T>
               ) : (
@@ -268,7 +275,7 @@ export default function Backup() {
               )}
             </>
           ) : (
-            <T v="small">Your recovery code was shown on the phone where you first turned on backup. If you no longer have it, make a new one.</T>
+            <T v="small">Your recovery code was shown on the phone where it was last made. If you don’t have it, make a new one.</T>
           )}
           <ConfirmLink label={sync.code ? 'Make a new code (the old one stops working)' : 'Make a new recovery code'} onConfirm={sync.newCode} />
         </Card>
@@ -311,7 +318,7 @@ export default function Backup() {
             </Row>
           </View>
         ) : null}
-        {fileMsg ? <T v="label" c={th.danger}>{fileMsg}</T> : null}
+        {fileMsg ? <Notice>{fileMsg}</Notice> : null}
       </Card>
     </Screen>
   );

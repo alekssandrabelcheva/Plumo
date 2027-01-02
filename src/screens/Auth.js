@@ -6,7 +6,7 @@ import { F, useTheme } from '../theme';
 import { friendlyAuthError, needsConfirm, useAuth } from '../auth';
 import { rememberPassword } from '../sync';
 import { LINKS } from '../config';
-import { Btn, Input, LinkBtn, Logo, T } from '../components';
+import { Btn, Input, LinkBtn, Logo, Notice, T } from '../components';
 
 export default function Auth() {
   const th = useTheme();
@@ -166,8 +166,8 @@ export default function Auth() {
           />
         ) : null}
 
-        {err ? <T v="label" c={th.danger}>{err}</T> : null}
-        {info ? <T v="label" c={th.deep}>{info}</T> : null}
+        {err ? <Notice>{err}</Notice> : null}
+        {info ? <Notice c={th.deep}>{info}</Notice> : null}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
           <Btn title={cta} kind="fill" onPress={submit} disabled={busy || ((view === 'confirm' || view === 'newpass') && code.replace(/\D/g, '').length < 6)} />

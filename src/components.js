@@ -3,7 +3,8 @@ import { InputAccessoryView, Keyboard, Platform, Pressable, ScrollView, StyleShe
 import Svg, { Circle, Path } from 'react-native-svg';
 import { areaColor, F, mix, PALETTES, setPalette, usePalette, useTheme } from './theme';
 import { useNav } from './store';
-import { AREA_PRESETS, DAY_LETTER, fmtDay, iso, MAX_AREAS, MONTHS, parse, today } from './utils';
+import { announce, readerOn } from './reader';
+import { AREA_PRESETS, DAY_LETTER, fmtDay, iso, MAX_AREAS, MONTHS, parse, readNumber, today } from './utils';
 
 // ---------- Layout ----------
 
@@ -80,6 +81,29 @@ export function T({ v = 'body', c, mute, style, children, ...rest }) {
   );
 }
 
+// Small text in tight places (tabs, pills, rings) still grows with the phone's text size, up to this much.
+export const MAX_GROW = 1.3;
+
+// A short message that appears after something happened. Screen readers say it aloud.
+export function Notice({ children, c, style }) {
+  const th = useTheme();
+  const text = React.Children.toArray(children).join('');
+  useEffect(() => { announce(text); }, [text]);
+  return <T v="label" c={c || th.danger} style={style} accessibilityLiveRegion="polite">{children}</T>;
+}
+
+// False for a second tap that comes right after the first, so a double tap counts once.
+// (Only on phones: the browser tests tap faster than people do.)
+export function useOneTap() {
+  const last = useRef(0);
+  return () => {
+    const now = Date.now();
+    const ok = Platform.OS === 'web' || now - last.current > 400;
+    if (ok) last.current = now;
+    return ok;
+  };
+}
+
 // ---------- Inputs ----------
 
 // short: a few words or a sentence. The box grows, but Enter finishes instead of starting a new line.
@@ -134,24 +158,29 @@ export const Input = React.forwardRef(function Input({ style, multiline: long, s
       textAlignVertical={multiline ? 'top' : 'center'}
       style={[
         styles.input,
-        { color: th.ink, borderBottomColor: th.line },
-        multiline && { minHeight: short ? 48 : 88, paddingTop: 10, paddingBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: th.line, borderRadius: 10, paddingHorizontal: 12 },
-        big && { fontFamily: F.serif, fontSize: 34, minHeight: 60 },
+        { color: th.ink, borderBottomColor: th.edge },
+        multiline && { minHeight: short ? 48 : 88, paddingTop: 10, paddingBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: th.edge, borderRadius: 10, paddingHorizontal: 12 },
+        big && { fontFamily: F.serif, fontSize: 34, lineHeight: 46, paddingVertical: 0, minHeight: 60 },
         style,
       ]}
       inputAccessoryViewID={doneBar ? barId : undefined}
+      accessibilityLabel={rest.placeholder}
       {...enter}
       {...follow}
       {...rest}
     />
     {doneBar ? (
-      <InputAccessoryView nativeID={barId} backgroundColor={th.bg}>
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: th.line }}>
+      // iOS sometimes shows this bar's empty outer view on the page when it's used again, covering
+      // what's there. So that view has no colour, takes no room and no taps; the row inside has the colour.
+      <View pointerEvents="none" collapsable={false} style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
+      <InputAccessoryView nativeID={barId}>
+        <View style={{ backgroundColor: th.bg, flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: th.line }}>
           <Pressable onPress={() => Keyboard.dismiss()} accessibilityRole="button" accessibilityLabel="Done" style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
             <Text style={{ fontFamily: F.sansBold, fontSize: 16, color: th.deep }}>Done</Text>
           </Pressable>
         </View>
       </InputAccessoryView>
+      </View>
     ) : null}
     </>
   );
@@ -180,7 +209,7 @@ export function NumberField({ value, onChange, style, min = 0, max = Infinity, i
   useEffect(() => {
     if (!focused.current) setText(shown(value));
   }, [value, isFocused]);
-  const read = (t) => (integer ? parseInt(String(t).replace(/[^\d]/g, ''), 10) : parseFloat(String(t).replace(',', '.')));
+  const read = (t) => (integer ? parseInt(String(t).replace(/[^\d]/g, ''), 10) : readNumber(t));
   const clampV = (n) => Math.min(max, Math.max(min, n));
   const save = () => {
     focused.current = false;
@@ -196,6 +225,13 @@ export function NumberField({ value, onChange, style, min = 0, max = Infinity, i
     } else setText(shown(value));
     if (onBlur) onBlur();
   };
+  // Going to another page with the box still open counts as finishing.
+  const leave = useRef(null);
+  leave.current = () => {
+    const n = read(text);
+    if (focused.current && isFinite(n) && clampV(n) !== value) onChange(clampV(n));
+  };
+  useEffect(() => () => leave.current(), []);
   // Valid numbers count straight away, so tapping Save right after typing keeps them.
   const change = (t) => {
     setText(t);
@@ -241,7 +277,7 @@ export function NumberField({ value, onChange, style, min = 0, max = Infinity, i
 export function Seg({ options, value, onChange, small, style, label }) {
   const th = useTheme();
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={label} style={[{ flexDirection: 'row', borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: th.line, padding: 2, height: small ? 34 : 38 }, style]}>
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={[{ flexDirection: 'row', borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: th.edge, padding: 2, minHeight: small ? 34 : 38 }, style]}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -255,7 +291,7 @@ export function Seg({ options, value, onChange, small, style, label }) {
             hitSlop={{ top: 5, bottom: 5 }}
             style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? th.cell : 'transparent', borderWidth: on ? StyleSheet.hairlineWidth : 0, borderColor: th.track }}
           >
-            <Text style={{ fontFamily: on ? F.sansMed : F.sans, fontSize: small ? 13 : 14, color: on ? th.ink : th.mute }}>{o.label}</Text>
+            <Text maxFontSizeMultiplier={MAX_GROW} numberOfLines={1} style={{ fontFamily: on ? F.sansMed : F.sans, fontSize: small ? 13 : 14, color: on ? th.ink : th.mute }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -269,7 +305,7 @@ export function Btn({ title, onPress, kind = 'primary', small, style, disabled, 
   const th = useTheme();
   const bg = kind === 'fill' ? th.fill : 'transparent';
   const fg = kind === 'fill' ? th.onRose : kind === 'primary' ? th.deep : kind === 'danger' ? th.danger : kind === 'soft' ? th.mute : th.ink;
-  const bc = kind === 'fill' ? th.fill : kind === 'primary' ? th.rose : kind === 'soft' ? 'transparent' : th.line;
+  const bc = kind === 'fill' ? th.fill : kind === 'primary' ? th.rose : kind === 'soft' ? 'transparent' : th.edge;
   return (
     <Pressable
       onPress={onPress}
@@ -311,7 +347,7 @@ export function Chip({ label, active, onPress, color }) {
       accessibilityState={{ selected: !!active }}
       style={[
         styles.chip,
-        { borderColor: active ? th.ink : th.line, backgroundColor: 'transparent' },
+        { borderColor: active ? th.ink : th.edge, backgroundColor: 'transparent' },
       ]}
     >
       {color ? <Dot color={color} /> : null}
@@ -330,7 +366,7 @@ export function Tick({ on, onPress, size = 24, color, label }) {
         height: size,
         borderRadius: size / 2,
         borderWidth: 1.5,
-        borderColor: on ? col : mix(th.mute, th.card, 0.35),
+        borderColor: on ? col : th.edge,
         backgroundColor: on ? col : 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
@@ -400,20 +436,21 @@ export function Ring({ value, size = 84, stroke = 4, label, sub, color }) {
         ) : null}
       </Svg>
       <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="none">
-        <Text style={{ fontFamily: F.serif, fontSize: size > 70 ? 26 : 15, color: th.ink }}>
+        <Text maxFontSizeMultiplier={MAX_GROW} style={{ fontFamily: F.serif, fontSize: size > 70 ? 26 : 15, color: th.ink, fontVariant: ['lining-nums'] }}>
           {label ?? `${Math.round(p * 100)}%`}
         </Text>
-        {sub ? <Text style={{ fontFamily: F.sans, fontSize: 11, color: th.mute }}>{sub}</Text> : null}
+        {sub ? <Text maxFontSizeMultiplier={MAX_GROW} style={{ fontFamily: F.sans, fontSize: 11, color: th.mute }}>{sub}</Text> : null}
       </View>
     </View>
   );
 }
 
 // values: 0..1. Heights are computed in pixels so they always scale.
-export function Bars({ values, labels, highlight = -1, height = 90, colors, valueLabels }) {
+// summary: the chart in words, for screen readers.
+export function Bars({ values, labels, highlight = -1, height = 90, colors, valueLabels, summary }) {
   const th = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+    <View accessible={!!summary} accessibilityRole={summary ? 'image' : undefined} accessibilityLabel={summary} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
       {values.map((v, i) => {
         const h = Math.max(3, Math.round(Math.max(0, Math.min(1, v || 0)) * height));
         const col = colors ? colors[i] : i === highlight ? th.rose : mix(th.rose, th.card, 0.5);
@@ -462,14 +499,14 @@ export function MedalRow({ result }) {
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         {result.medals.map((m) => (
-          <View key={m.id} style={{ alignItems: 'center', flex: 1, gap: 6 }}>
+          <View key={m.id} accessible accessibilityLabel={`${m.name}, ${m.earned ? 'earned' : 'not yet'}`} style={{ alignItems: 'center', flex: 1, gap: 6 }}>
             <View
               style={{
                 width: 14,
                 height: 14,
                 borderRadius: 7,
                 borderWidth: 1.5,
-                borderColor: m.earned ? th.rose : mix(th.mute, th.card, 0.45),
+                borderColor: m.earned ? th.rose : th.edge,
                 backgroundColor: m.earned ? th.rose : 'transparent',
               }}
             />
@@ -495,7 +532,7 @@ export function DateNav({ label, onPrev, onNext, backLabel, onBack, unit = 'day'
   const arrow = (txt, fn, a11y) => (
     <Pressable onPress={fn} disabled={!fn} accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ disabled: !fn }} hitSlop={6}
       style={({ pressed }) => [styles.arrow, pressed && { opacity: 0.5 }]}>
-      <Text style={{ fontSize: 26, color: fn ? th.mute : th.line, marginTop: -3 }}>{txt}</Text>
+      <Text maxFontSizeMultiplier={MAX_GROW} style={{ fontSize: 26, color: fn ? th.mute : th.line, marginTop: -3 }}>{txt}</Text>
     </Pressable>
   );
   return (
@@ -514,9 +551,9 @@ export function DateNav({ label, onPrev, onNext, backLabel, onBack, unit = 'day'
 
 // Two-tap remove. Resets after 3 s. Never uses Alert.
 // The person's own life areas: rename, remove, add from ideas or write their own.
-export function AreasEditor({ areas, onRename, onRemove, onAdd }) {
+// typed, setTyped: the area being written, kept by the page so Continue or Save can add it too.
+export function AreasEditor({ areas, onRename, onRemove, onAdd, typed: name, setTyped: setName }) {
   const th = useTheme();
-  const [name, setName] = useState('');
   const full = areas.length >= MAX_AREAS;
   const ideas = AREA_PRESETS.filter((p) => !areas.some((a) => a.name.trim().toLowerCase() === p.toLowerCase()));
   const add = (n) => {
@@ -579,8 +616,8 @@ export function SwitchRow({ label, sub, value, onValueChange }) {
         importantForAccessibility="no-hide-descendants"
         tabIndex={-1}
         trackColor={{ false: th.track, true: th.fill }}
-        thumbColor={th.thumb}
-        activeThumbColor={th.thumb}
+        thumbColor={value && th.dark ? (Platform.OS === 'ios' ? th.bg : th.ink) : th.thumb}
+        activeThumbColor={th.dark ? th.ink : th.thumb}
         ios_backgroundColor={th.track}
         style={{ alignSelf: 'center' }} // iPhone switches sit at the top of the row otherwise
       />
@@ -610,9 +647,10 @@ export function ConfirmLink({ onConfirm, label = 'Remove', compact, name }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return undefined;
-    const t = setTimeout(() => setArmed(false), 3000);
+    const t = setTimeout(() => setArmed(false), readerOn() ? 12000 : 3000);
     return () => clearTimeout(t);
   }, [armed]);
+  useEffect(() => { if (armed) announce('Tap again to confirm'); }, [armed]);
   return (
     <Pressable
       hitSlop={8}
@@ -646,8 +684,8 @@ export function Fold({ title, children, initial = false }) {
   const [open, setOpen] = useState(initial);
   return (
     <View style={{ gap: 12 }}>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <T v="label">{title}</T>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <T v="label" style={{ flexShrink: 1 }}>{title}</T>
         <Text style={{ fontFamily: F.sans, fontSize: 18, color: th.mute }}>{open ? '−' : '+'}</Text>
       </Pressable>
       {open ? children : null}
@@ -680,7 +718,7 @@ export function PalettePicker() {
         const on = id === chosen;
         return (
           <Pressable key={id} onPress={() => setPalette(id)} accessibilityRole="radio" accessibilityLabel={p.name} accessibilityState={{ checked: on }} aria-checked={on}
-            style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: on ? c.deep : c.line, backgroundColor: c.bg }, pressed && { opacity: 0.8 }]}>
+            style={({ pressed }) => [{ flex: 1, alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, borderColor: on ? c.deep : c.edge, backgroundColor: c.bg }, pressed && { opacity: 0.8 }]}>
             <View style={{ flexDirection: 'row' }}>
               {[c.fill, c.rose, c.track].map((x, i) => (
                 <View key={x + i} style={{ width: 24, height: 24, borderRadius: 12, marginLeft: i ? -7 : 0, backgroundColor: x, borderWidth: 1.5, borderColor: c.bg }} />
@@ -716,8 +754,8 @@ export function DatePicker({ value, onChange, label = 'Due', min = today(), max 
       <Pressable
         onPress={() => { Keyboard.dismiss(); setMonth((value < min ? min : max && value > max ? max : value).slice(0, 7)); setOpenCal(!openCal); }}
         accessibilityRole="button" accessibilityLabel={`${label} ${text}. Change the date`} accessibilityState={{ expanded: openCal }}
-        style={({ pressed }) => [{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 0.5, borderBottomColor: th.line }, pressed && { opacity: 0.5 }]}>
-        <T>{label} {text}</T>
+        style={({ pressed }) => [{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 0.5, borderBottomColor: th.edge }, pressed && { opacity: 0.5 }]}>
+        <T style={{ flexShrink: 1 }}>{label} {text}</T>
         <T v="label" c={th.deep}>{openCal ? 'Close' : 'Change'}</T>
       </Pressable>
       {openCal ? (

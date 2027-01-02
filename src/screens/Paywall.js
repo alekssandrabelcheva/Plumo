@@ -4,7 +4,7 @@ import { F, mix, useTheme } from '../theme';
 import { useBilling } from '../billing';
 import { useNav } from '../store';
 import { FREE, freeWord, LINKS, PREMIUM_FEATURES } from '../config';
-import { Btn, Card, LinkBtn, Row, Screen, T } from '../components';
+import { Btn, Card, LinkBtn, Notice, Row, Screen, T } from '../components';
 
 function PlanOption({ p, on, onPress }) {
   const th = useTheme();
@@ -118,8 +118,8 @@ export default function Paywall() {
         </Row>
         <T v="small" style={{ textAlign: 'center' }}>
           {p.trial
-            ? `Free for ${p.trialDays}, then ${p.price} a ${p.per}. Cancel any time before the trial ends and you won’t be charged.`
-            : `${p.price} a ${p.per}, renews automatically. Cancel any time.`}
+            ? `Free for ${p.trialDays}, then ${p.price} a ${p.per}, renewed automatically. Cancel at least 24 hours before the trial ends and you won’t be charged.`
+            : `${p.price} a ${p.per}, renewed automatically until you cancel. Cancel any time in your store account.`}
         </T>
         {closed ? (
           <Row style={{ justifyContent: 'center', flexWrap: 'wrap' }} gap={8}>
@@ -127,7 +127,7 @@ export default function Paywall() {
             <LinkBtn title="Try again" onPress={retry} />
           </Row>
         ) : null}
-        {msg ? <T v="label" c={th.danger} style={{ textAlign: 'center' }}>{msg}</T> : null}
+        {msg ? <Notice style={{ textAlign: 'center' }}>{msg}</Notice> : null}
         <Row style={{ justifyContent: 'center', flexWrap: 'wrap' }} gap={18}>
           <LinkBtn title="Restore purchases" onPress={doRestore} color={th.mute} />
           <LinkBtn title="Terms" onPress={() => Linking.openURL(LINKS.terms)} color={th.mute} />

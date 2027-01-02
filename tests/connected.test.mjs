@@ -87,19 +87,19 @@ ok('reminder settings are cleaned; times wrap round midnight', () => {
   assert.deepEqual(cleanReminders({ morning: { on: 1, h: 30, m: 7 } }).morning, { on: true, h: 8, m: 5 });
   assert.deepEqual(shiftTime(23, 50, 15), { h: 0, m: 5 }); assert.deepEqual(shiftTime(0, 0, -15), { h: 23, m: 45 });
 });
-ok('14 days planned; past times skipped; evening quiet when today is done', () => {
+ok('30 days planned; past times skipped; evening quiet when today is done', () => {
   const set = migrate({ onboarded: true, habits: [{ id: 'a', name: 'Stretch' }, { id: 'b', name: 'Read' }] });
   const t = today();
   const [y, mo, d] = t.split('-').map(Number);
   const s = { morning: { on: true, h: 8, m: 0 }, evening: { on: true, h: 21, m: 0 } };
   const noon = new Date(y, mo - 1, d, 12, 0);
   let plan = planReminders(s, set, {}, noon);
-  assert.equal(plan.length, 27, '13 mornings + 14 evenings');
+  assert.equal(plan.length, 59, '29 mornings + 30 evenings: iPhone keeps 64');
   assert.equal(plan[0].kind, 'evening'); assert.equal(plan[0].date, t);
   const done = { [t]: { h: { a: true, b: true } } };
   assert.equal(dayDone(set, done, t), true);
   plan = planReminders(s, set, done, noon);
-  assert.equal(plan.length, 26); assert.equal(plan[0].date, addDays(t, 1));
+  assert.equal(plan.length, 58); assert.equal(plan[0].date, addDays(t, 1));
   const half = { [t]: { h: { a: true } } };
   assert.equal(reminderText('evening', set, half, t, t).body, '1 habit still open.');
   assert.equal(reminderText('evening', set, {}, t, t).body, 'A minute to look back before bed.');

@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Platform, Pressable, Text, View } from 'react-native';
+import { AppState, Keyboard, Pressable, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from './theme';
+import { baseFrom } from './merge';
+import { readerOn } from './reader';
 import { defaults, getDay, isValidIso, migrate, monday, today } from './utils';
 
 // Data saved before accounts existed lived under this key. The first account that
@@ -14,10 +16,12 @@ export const daysKey = (uid, year) => `plumo.days.${uid}.${year}`;
 // When the settings and each day last changed on this phone, used to merge with the backup.
 // Kept apart from the planner itself, so the planner's saved shape is unchanged.
 export const stampsKey = (uid) => `plumo.stamps.${uid}`;
+// A planner that couldn't be read, set aside (never deleted) when the backup is brought back instead.
+const damagedKey = (uid) => `plumo.damaged.${uid}.`;
 export async function removeAccountData(uid) {
   const keys = await AsyncStorage.getAllKeys();
   const exact = [dataKey(uid), stampsKey(uid), `plumo.previewPremium.${uid}`, `plumo.vault.${uid}`, `plumo.sync.${uid}`, `plumo.previewCloud.${uid}`, `plumo.reminders.${uid}`, `plumo.health.${uid}`];
-  const mine = keys.filter((k) => exact.includes(k) || k.startsWith(`plumo.days.${uid}.`));
+  const mine = keys.filter((k) => exact.includes(k) || k.startsWith(`plumo.days.${uid}.`) || k.startsWith(damagedKey(uid)));
   if (mine.length) await AsyncStorage.multiRemove(mine);
 }
 
@@ -26,7 +30,7 @@ const NavCtx = createContext(null);
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-export function StoreProvider({ children, uid }) {
+export function StoreProvider({ children, uid, onSignOut }) {
   const STORAGE_KEY = dataKey(uid);
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -34,13 +38,20 @@ export function StoreProvider({ children, uid }) {
   const latest = useRef(null);
   const timer = useRef(null);
   const dirty = useRef(false);
+  const saving = useRef(false);
   // What each year's days looked like when last written, so unchanged years aren't rewritten.
   const written = useRef({});
-  const stamps = useRef({ setT: 0, dayT: {} });
+  // base, gen: see merge.js (base is null while backup is off). replace: the next upload replaces the
+  // backup instead of merging with it, because the planner was just restored from a file.
+  const stamps = useRef({ setT: 0, dayT: {}, base: null, gen: 0, replace: false });
+  const saveStamps = useCallback(() => AsyncStorage.setItem(stampsKey(uid), JSON.stringify(stamps.current)).catch(() => {}), [uid]);
   // True when this phone had no planner for this account (a new phone, or a fresh sign-up).
   const [fresh, setFresh] = useState(false);
   // Goes up after every save, so backup knows there is something new to upload.
   const [saves, setSaves] = useState(0);
+  // The phone refused to save twice in a row (usually: its storage is full).
+  const fails = useRef(0);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -58,10 +69,11 @@ export function StoreProvider({ children, uid }) {
         const rawStamps = await AsyncStorage.getItem(stampsKey(uid));
         if (rawStamps) {
           const st = JSON.parse(rawStamps);
-          stamps.current = { setT: Number(st.setT) || 0, dayT: st.dayT && typeof st.dayT === 'object' ? st.dayT : {} };
+          stamps.current = { setT: Number(st.setT) || 0, dayT: st.dayT && typeof st.dayT === 'object' ? st.dayT : {},
+            base: st.base && typeof st.base === 'object' && st.base.days ? st.base : null, gen: Number(st.gen) || 0, replace: !!st.replace };
         } else if (raw) {
           // Saved before stamps existed: older than any change made from now on.
-          stamps.current = { setT: 1, dayT: {} };
+          stamps.current = { ...stamps.current, setT: 1 };
         }
         if (alive) setFresh(!raw);
         if (raw) {
@@ -131,14 +143,28 @@ export function StoreProvider({ children, uid }) {
     });
     pairs.push([keyRef.current, JSON.stringify({ v: 2, set, years })]);
     pairs.push([stampsKey(uid), JSON.stringify(stamps.current)]);
+    saving.current = true;
     AsyncStorage.multiSet(pairs)
       .then(() => {
+        saving.current = false;
+        // A year the planner no longer has (a file was restored, or that was undone) doesn't stay behind.
+        // Checked against the planner as it is now, in case the year came back while this was saving.
+        const gone = Object.keys(written.current).filter((y) => !nextWritten[y] && !Object.keys(latest.current.days).some((d) => d.startsWith(y)));
+        if (gone.length) AsyncStorage.multiRemove(gone.map((y) => daysKey(uid, y))).catch(() => {});
         written.current = nextWritten;
+        fails.current = 0;
+        setSaveFailed(false);
         setSaves((n) => n + 1);
       })
       .catch(() => {
+        saving.current = false;
         // Try again shortly; nothing is lost while the app stays open.
         dirty.current = true;
+        fails.current += 1;
+        if (fails.current === 2) {
+          setSaveFailed(true);
+          setSaves((n) => n + 1); // the backup can still take it
+        }
         if (!timer.current) timer.current = setTimeout(() => flushRef.current(), 3000);
       });
   }, []);
@@ -156,14 +182,18 @@ export function StoreProvider({ children, uid }) {
 
   const commit = useCallback(
     (fn, stamp) => {
-      const now = Date.now();
-      if (stamp === 'set') stamps.current.setT = now;
-      else if (stamp) stamps.current.dayT = { ...stamps.current.dayT, [stamp]: now };
-      setData((prev) => {
-        const next = fn(prev);
-        latest.current = next;
-        return next;
-      });
+      const st = stamps.current;
+      // Always later than the change before, even if the phone's clock was ahead for a while.
+      const later = (t) => Math.max(Date.now(), (t || 0) + 1);
+      if (stamp === 'set') st.setT = later(st.setT);
+      else if (stamp) st.dayT = { ...st.dayT, [stamp]: later(st.dayT[stamp]) };
+      const prev = latest.current;
+      const next = fn(prev);
+      // Remember what the backup last had for the part being changed.
+      if (st.base && stamp === 'set' && st.base.set === undefined) st.base.set = prev.set;
+      else if (st.base && stamp && stamp !== 'set' && !(stamp in st.base.days)) st.base.days[stamp] = prev.days[stamp] || {};
+      latest.current = next;
+      setData(next);
       dirty.current = true;
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(flush, 400);
@@ -174,14 +204,6 @@ export function StoreProvider({ children, uid }) {
   // The last removal, kept for a few seconds so it can be undone with one tap.
   const [undo, setUndo] = useState(null);
   const undoTimer = useRef(null);
-  const readerOn = useRef(false);
-  useEffect(() => {
-    // (React Native Web always answers yes here, so the web preview keeps the normal timing.)
-    if (Platform.OS === 'web') return undefined;
-    AccessibilityInfo.isScreenReaderEnabled().then((v) => (readerOn.current = !!v)).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', (v) => (readerOn.current = !!v));
-    return () => sub && sub.remove && sub.remove();
-  }, []);
   const clearUndo = useCallback(() => {
     if (undoTimer.current) clearTimeout(undoTimer.current);
     undoTimer.current = null;
@@ -221,7 +243,7 @@ export function StoreProvider({ children, uid }) {
       }, 'set');
       setUndo({ label, restore: () => commit((prev) => ({ ...prev, set: before }), 'set') });
       // Longer when a screen reader is on, so there's time to reach the Undo button.
-      undoTimer.current = setTimeout(clearUndo, readerOn.current ? 20000 : 6000);
+      undoTimer.current = setTimeout(clearUndo, readerOn() ? 20000 : 6000);
     },
     [commit, clearUndo]
   );
@@ -244,14 +266,40 @@ export function StoreProvider({ children, uid }) {
   // For backup: the planner plus when each part last changed.
   const snapshot = useCallback(() => {
     const cur = latest.current;
-    return { set: cur.set, days: cur.days, setT: stamps.current.setT, dayT: { ...stamps.current.dayT } };
+    return { set: cur.set, days: cur.days, ...stamps.current, dayT: { ...stamps.current.dayT } };
   }, []);
+
+  // The stamps say what the saved planner means, so they never reach the phone ahead of it:
+  // otherwise an older copy read back later would look like a deliberate change.
+  const saveAgreed = useCallback(() => {
+    if (!dirty.current && !saving.current) { saveStamps(); return; }
+    dirty.current = true;
+    flush();
+  }, [saveStamps, flush]);
+  // What this phone and the backup now agree on. null: backup is off, nothing to remember.
+  const setAgreed = useCallback((agreed) => {
+    const st = stamps.current;
+    // An upload that began before a file was restored says nothing about the restored planner.
+    if (agreed && st.replace && (agreed.gen || 0) < st.gen) return;
+    const next = agreed ? baseFrom(latest.current, agreed) : null;
+    const gen = agreed ? agreed.gen || 0 : st.gen;
+    const changed = JSON.stringify(next) !== JSON.stringify(st.base) || gen !== st.gen;
+    st.base = next;
+    st.gen = gen;
+    if (changed) saveAgreed();
+  }, [saveAgreed]);
+  // The backup now holds the restored planner.
+  const replaceDone = useCallback(() => {
+    if (!stamps.current.replace) return;
+    stamps.current.replace = false;
+    saveAgreed();
+  }, [saveAgreed]);
 
   // Takes in what came from the backup (already merged), keeping its stamps.
   const applyMerged = useCallback(
     (m) => {
       if (undoTimer.current) clearUndo();
-      stamps.current = { setT: m.setT || 0, dayT: { ...(m.dayT || {}) } };
+      stamps.current = { ...stamps.current, setT: m.setT || 0, dayT: { ...(m.dayT || {}) } };
       commit(() => ({ set: migrate(m.set), days: m.days }));
       setFresh(false);
     },
@@ -263,14 +311,13 @@ export function StoreProvider({ children, uid }) {
     (label, next) => {
       if (undoTimer.current) clearTimeout(undoTimer.current);
       const before = latest.current;
-      const now = Date.now();
-      const stampAll = (d) => {
-        stamps.current = { setT: now, dayT: Object.fromEntries(Object.keys(d.days).map((k) => [k, now])) };
-      };
-      stampAll(next);
+      const st = stamps.current;
+      const was = clone(st);
+      const now = Math.max(Date.now(), st.setT + 1, ...Object.values(st.dayT).map((t) => t + 1));
+      stamps.current = { setT: now, dayT: Object.fromEntries(Object.keys(next.days).map((k) => [k, now])), base: st.base ? { days: {} } : null, gen: Math.max(now, st.gen + 1), replace: true };
       commit(() => ({ set: migrate(next.set), days: next.days }));
-      setUndo({ label, restore: () => { stampAll(before); commit(() => before); } });
-      undoTimer.current = setTimeout(clearUndo, readerOn.current ? 20000 : 6000);
+      setUndo({ label, restore: () => { stamps.current = was; commit(() => before); } });
+      undoTimer.current = setTimeout(clearUndo, readerOn() ? 20000 : 6000);
     },
     [commit, clearUndo]
   );
@@ -278,12 +325,24 @@ export function StoreProvider({ children, uid }) {
   const value = useMemo(
     () =>
       data
-        ? { uid, set: data.set, days: data.days, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving, snapshot, applyMerged, replaceAll, fresh, saves, flush }
+        ? { uid, set: data.set, days: data.days, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving, snapshot, applyMerged, setAgreed, replaceDone, replaceAll, fresh, saves, saveFailed, flush }
         : null,
-    [data, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving, snapshot, applyMerged, replaceAll, fresh, saves, flush, uid]
+    [data, updateSet, updateDay, remove, undo, undoRemove, clearUndo, stopSaving, snapshot, applyMerged, setAgreed, replaceDone, replaceAll, fresh, saves, saveFailed, flush, uid]
   );
 
-  if (loadError) return <LoadError onRetry={() => { setLoadError(false); setAttempt((n) => n + 1); }} />;
+  const retry = () => { setLoadError(false); setAttempt((n) => n + 1); };
+  // Put the unreadable copy aside and start empty, so the backup fills the planner again.
+  const fromBackup = async () => {
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => k === dataKey(uid) || k === stampsKey(uid) || k.startsWith(`plumo.days.${uid}.`));
+    for (const k of keys) {
+      const v = await AsyncStorage.getItem(k);
+      if (v != null) await AsyncStorage.setItem(`${damagedKey(uid)}${Date.now()}.${k}`, v);
+    }
+    await AsyncStorage.multiRemove(keys);
+    stamps.current = { setT: 0, dayT: {}, base: null, gen: 0, replace: false };
+    retry();
+  };
+  if (loadError) return <LoadError uid={uid} onRetry={retry} onBackup={fromBackup} onSignOut={onSignOut} />;
   if (!value) return null;
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
@@ -312,21 +371,31 @@ export function NavProvider({ children }) {
   const [welcomeAgain, setWelcomeAgain] = useState(false);
   const [welcomeNewYear, setWelcomeNewYear] = useState(false);
   const [promptSeen, setPromptSeen] = useState(false);
-  // After midnight (app left open, or back from the background), pages that were on
-  // "today" move to the new today; a day picked on purpose stays put.
+  // Half-written things (a new goal, a milestone), kept until the app closes: see useKept.
+  const kept = useRef({});
+  const [reviewYear, setReviewYear] = useState(null); // null: the plan year
+  // A new day (app left open past midnight, or back from the background): every page moves to it.
   const shownToday = useRef(today());
   useEffect(() => {
     const check = () => {
-      const was = shownToday.current;
       const now = today();
-      if (now === was) return;
+      if (now === shownToday.current) return;
+      // Never while someone is writing: half a sentence would land on the next day.
+      if (typing()) return;
       shownToday.current = now;
-      setDay((d) => (d === was ? now : d));
-      setJournalDay((d) => (d === was ? now : d));
-      setWeek((w) => (w === monday(was) ? monday(now) : w));
+      setDay(now);
+      setJournalDay(now);
+      setWeek(monday(now));
     };
-    const sub = AppState.addEventListener('change', (st) => st === 'active' && check());
-    const iv = setInterval(check, 60000);
+    let left = 0;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') { left = left || Date.now(); return; }
+      // Back after a while with the keyboard still up: that writing is finished.
+      if (left && Date.now() - left > 30 * 60000 && today() !== shownToday.current) Keyboard.dismiss();
+      left = 0;
+      setTimeout(check, 50);
+    });
+    const iv = setInterval(check, 20000);
     return () => { sub.remove(); clearInterval(iv); };
   }, []);
 
@@ -348,10 +417,25 @@ export function NavProvider({ children }) {
   }, [open]);
   const back = useCallback(() => setTab(stack.current.pop() || 'Today'), []);
   const value = useMemo(
-    () => ({ adding, setAdding, tab, setTab: switchTab, open, back, openPaywall, paywallReason, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, setPromptSeen, day, setDay, week, setWeek, journalDay, setJournalDay, coach, setCoach, weekMode, setWeekMode, yearBy, setYearBy, yearView, setYearView, yearShown, setYearShown }),
-    [adding, tab, switchTab, open, back, openPaywall, paywallReason, welcomeAgain, welcomeNewYear, promptSeen, day, week, journalDay, coach, weekMode, yearBy, yearView, yearShown]
+    () => ({ kept, reviewYear, setReviewYear, adding, setAdding, tab, setTab: switchTab, open, back, openPaywall, paywallReason, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, setPromptSeen, day, setDay, week, setWeek, journalDay, setJournalDay, coach, setCoach, weekMode, setWeekMode, yearBy, setYearBy, yearView, setYearView, yearShown, setYearShown }),
+    [reviewYear, adding, tab, switchTab, open, back, openPaywall, paywallReason, welcomeAgain, welcomeNewYear, promptSeen, day, week, journalDay, coach, weekMode, yearBy, yearView, yearShown]
   );
   return <NavCtx.Provider value={value}>{children}</NavCtx.Provider>;
+}
+
+// Is a text box focused right now?
+function typing() {
+  const st = TextInput.State;
+  const f = st && (st.currentlyFocusedInput ? st.currentlyFocusedInput() : st.currentlyFocusedField && st.currentlyFocusedField());
+  return !!f;
+}
+
+// Like useState for text someone is still typing: it survives going to another page and back.
+export function useKept(key, initial) {
+  const { kept } = useContext(NavCtx);
+  const [v, setV] = useState(key in kept.current ? kept.current[key] : initial);
+  const set = useCallback((x) => { kept.current[key] = x; setV(x); }, [key]);
+  return [v, set];
 }
 
 export function useNav() {
@@ -359,8 +443,20 @@ export function useNav() {
 }
 
 // Shown when saved data exists but can't be read. Nothing is overwritten.
-function LoadError({ onRetry }) {
+function LoadError({ uid, onRetry, onBackup, onSignOut }) {
   const th = useTheme();
+  const [hasBackup, setHasBackup] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    AsyncStorage.multiGet([`plumo.vault.${uid}`, `plumo.sync.${uid}`])
+      .then(([[, v], [, m]]) => setHasBackup(!!v && !!m && JSON.parse(m).rev != null)).catch(() => {});
+  }, [uid]);
+  const link = (title, onPress) => (
+    <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 15, color: th.deep, textAlign: 'center' }}>{title}</Text>
+    </Pressable>
+  );
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16, backgroundColor: th.bg }}>
       <Text style={{ fontSize: 18, color: th.ink, textAlign: 'center' }}>Your planner couldn’t be opened just now.</Text>
@@ -368,6 +464,12 @@ function LoadError({ onRetry }) {
       <Pressable accessibilityRole="button" onPress={onRetry} style={{ minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: th.fill, justifyContent: 'center' }}>
         <Text style={{ color: th.onRose, fontSize: 15 }}>Try again</Text>
       </Pressable>
+      {hasBackup ? link('Bring back my last backup', async () => {
+        setBusy(true);
+        try { await onBackup(); } catch (e) { setMsg('That didn’t work just now. Restart your phone and try again.'); setBusy(false); }
+      }) : null}
+      {onSignOut ? link('Sign out', onSignOut) : null}
+      {msg ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, color: th.danger, textAlign: 'center' }}>{msg}</Text> : null}
     </View>
   );
 }

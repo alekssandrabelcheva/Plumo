@@ -138,13 +138,14 @@ Host it for real (needs RevenueCat first, because it refuses to start without th
 Only the coaches need this server: account deletion is a Supabase function.
 
 Other settings: `PORT` (default 8787; most hosts set it), `HOST` (default 0.0.0.0, or 127.0.0.1 with `ALLOW_OPEN=1`),
-`COACH_MODEL` (default `gpt-6.2-sol`; must accept low reasoning effort), `COACH_LIMIT_PER_HOUR` (per user, default 40),
+`COACH_MODEL` (default `gpt-6.2-sol`; must accept low reasoning effort), `COACH_LIMIT_PER_HOUR` (per user, default 40), `COACH_LIMIT_PER_DAY` (per user, default 100),
+`COACH_TOTAL_PER_DAY` (everyone together, default 5000; also set a spending limit at OpenAI),
 `IP_LIMIT_PER_HOUR` (per IP, checked before sign-in, default 120), `TRUST_PROXY=1` (only behind your own reverse proxy:
 uses the last `X-Forwarded-For` entry), `ALLOWED_ORIGINS` (comma-separated origins for browser CORS; leave empty for the
 phone app), `REVENUECAT_ENTITLEMENT` (default `premium`). The limits are kept in memory, so run a single copy.
 Never run `ALLOW_OPEN=1` on the internet. The API key stays on the server and is never put in the app.
 Errors come back as `{ error, message }` with a stable `error` code: `bad_request`, `signed_out`, `not_premium`,
-`too_large`, `rate_limited`, `coach_unavailable`, `coach_declined`, `premium_check_unavailable`,
+`too_large`, `rate_limited`, `daily_limit`, `coach_unavailable`, `coach_declined`, `premium_check_unavailable`,
 `signin_check_unavailable`. `GET /health` returns `{"ok":true}`.
 OpenAI is asked not to store conversations, and gets a scrambled id per person instead of a name or email.
 Only a summary of the planner is sent to it; journal and gratitude text never are.

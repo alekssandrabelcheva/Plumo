@@ -5,8 +5,6 @@ const base = require('./app.json');
 const REQUIRED = [
   'EXPO_PUBLIC_SUPABASE_URL',
   'EXPO_PUBLIC_SUPABASE_ANON_KEY',
-  'EXPO_PUBLIC_REVENUECAT_IOS_KEY',
-  'EXPO_PUBLIC_REVENUECAT_ANDROID_KEY',
   'EXPO_PUBLIC_SERVER_URL',
   'EXPO_PUBLIC_TERMS_URL',
   'EXPO_PUBLIC_PRIVACY_URL',
@@ -14,8 +12,14 @@ const REQUIRED = [
 
 module.exports = () => {
   if (process.env.EAS_BUILD_PROFILE === 'production') {
-    const missing = REQUIRED.filter((k) => !(process.env[k] || '').trim());
+    // Only the store being built for; both when it isn't known.
+    const on = process.env.EAS_BUILD_PLATFORM;
+    const store = [on !== 'android' && 'EXPO_PUBLIC_REVENUECAT_IOS_KEY', on !== 'ios' && 'EXPO_PUBLIC_REVENUECAT_ANDROID_KEY'].filter(Boolean);
+    const val = (k) => (process.env[k] || '').trim();
+    const missing = [...REQUIRED, ...store].filter((k) => !val(k));
     if (missing.length) throw new Error(`Production build is missing: ${missing.join(', ')}. Set them in eas.json or EAS secrets.`);
+    const bad = REQUIRED.filter((k) => k.endsWith('_URL') && (!/^https:\/\//.test(val(k)) || /example\.com|localhost|127\.0\.0\.1/.test(val(k))));
+    if (bad.length) throw new Error(`Production build needs real https addresses for: ${bad.join(', ')}.`);
     if (process.env.EXPO_PUBLIC_ALLOW_PREVIEW === '1') throw new Error('EXPO_PUBLIC_ALLOW_PREVIEW must not be set for production.');
   }
   return base.expo;

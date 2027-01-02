@@ -61,8 +61,8 @@ Free for everyone. The planner (journal included) is encrypted on the phone befo
 - `src/vault.js`: random data key (XChaCha20-Poly1305); the key is locked with the password
   (scrypt N=2^15) and with a 20-character recovery code. Only locked copies and ciphertext upload.
 - `src/sync.js` + `src/merge.js`: one row per account in Supabase `backups` (`supabase/backups.sql`,
-  run once; row-level security; deleted with the account). Each phone merges: newest change wins
-  for the settings and for each day (`plumo.stamps.<uid>`); writes check `rev` so phones never
+  run once; row-level security; deleted with the account). Each phone merges field by field
+  against what it last agreed on with the backup (`plumo.stamps.<uid>`; see 2 January, full review); writes check `rev` so phones never
   overwrite each other. Uploads 4 s after changes, on leaving the app and every 2 minutes.
 - The sign-in password is held in memory only (`rememberPassword`) to unlock or create the backup.
   After a password reset, the recovery code unlocks it once and it is re-locked with the new password.
@@ -145,7 +145,7 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
 - **Android:** the phone's own backup is off (`allowBackup: false`), because it would hold the planner unlocked. Plumo's encrypted backup does that job.
 - **For launch:** `server/Dockerfile` (not built yet), table permissions in `supabase/backups.sql`, and drafts in `docs/legal/` that need the owner's details and a lawyer's check.
 - Tests: `live.js` with `mock-live.js` (replaces `mock-all.js`), `days.js`, `storePlans.test.mjs`. Stand-ins only: real Supabase, RevenueCat, stores and Anthropic are still untested.
-- Known limit: two phones changing the plan itself (habits, goals, check-ins) while offline: the newest change wins for the whole plan. Days are merged one by one.
+- (Solved on 2 January 2027: two phones changing the plan itself while offline. See the full review.)
 - The project now lives in `~/Developer/Plumo`, outside iCloud.
 - Installed on the owner's iPhone over the earlier version (1 January 2027): it opens, and the planner, reminders and Apple Health connection were kept.
 
@@ -211,7 +211,7 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
   "A minute to look back before bed." One "Don't forget" item is named ("Don't forget: Magnesium."); more become
   "3 things not to forget." Code: `baseText` / `reminderText` in `src/reminderPlan.js`.
 - App icon not updating on a phone: `expo run:ios` reuses an existing `ios/` folder, so run
-  `npx expo prebuild --clean --platform ios` after changing icons, and delete the old app from the phone first.
+  `npx expo prebuild --clean --platform ios` after changing icons. Don't delete the app from the phone to refresh the icon: that erases its planner.
 
 ## Forest green by default (2 January 2027)
 
@@ -228,3 +228,29 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
   "0 of 1 on the free plan."). Free accounts that already have 2 goals keep both; Edit says
   "2 goals · the free plan has room for 1." and no new goal can be added until one is removed or they go Premium.
 - Marketing: "One year goal with milestones". Tests updated: welcome, edit, acct.
+
+## Full review and fixes (2 January 2027)
+
+Six reviewers went through the app (data safety, logic, daily use, design and accessibility, launch, market), and two more rechecked the fixes.
+
+- **Writing is never lost between phones.** `src/merge.js` merges three ways, field by field: `base` in `plumo.stamps.<uid>` is what the phone and
+  the backup last agreed on, kept only for what changed since. Both phones' journal, gratitude, check-in and review texts are joined; daily
+  numbers take the higher one. Stamps always go up, even if the clock was wrong. Without a `base` (older version) the newest change wins once.
+- **Restoring a file** raises `gen` and sets `replace`: the upload waits until Undo is over, then takes the backup's place once. Other phones then
+  drop old days but keep what they wrote since. Opening a locked backup afterwards merges instead (`adoptPlan`).
+- **Keys:** locked copies of the key that haven't been uploaded are saved on the phone (`pend` in the vault), so a backup can always be opened, a new
+  recovery code is only trusted once uploaded, and a password reset finishes later if it fails the first time.
+- **Trouble on the phone:** it says so when nothing can be saved; an unreadable planner can be put aside (`plumo.damaged.`) and the backup brought back.
+- **Coaches:** permission is asked once, before the first message (what is sent, to OpenAI, what never is). Health-type numbers are off until switched
+  on, also when typed by hand, and are asked about again after connecting Health. Both can be changed in Account.
+- **Years:** `keepYear()` stores a year's goals, word and habits with its review (`reviews[y].habits`, `planWord`), and Goals has "Look back at 2027".
+  After a missed New Year, setup plans the current year.
+- **Goals:** new goals have `from`, so the pace starts on the day they were added. Examples you started stay, and count towards the free limit.
+- **Small things:** half-typed things survive closing a page or the + sheet; a number is saved without tapping Done; "1,5" and "10,000" are both read
+  right; setting up again can be undone; Today always opens on today; nothing nags after a gap of more than 3 days; reminders are planned 30 days ahead.
+- **Reading and seeing:** outlines are at least 3:1, messages are spoken, pages behind a sheet are hidden from screen readers, large text has limits in tight places.
+- **iPhone only:** the bar with "Done" above the keyboard could be drawn on the page and hide what was there (the Gratitude heading, after visiting Goals).
+  In `Input`, keep the colour off `InputAccessoryView` itself. Check layout in the simulator too: the browser doesn't show this.
+- Tests: `tests/e2e/safety.js`, `tests/e2e/corners.js`, more in `merge.test.mjs`, `utils.test.mjs`, `coachServer.test.mjs`.
+- Not checked: Android (the + sheet above its keyboard is new there), VoiceOver on a real phone, real payments, two real phones, a real OpenAI key.
+- Known limit: a phone that updates from before today only after another phone restored a file brings its old days back once.

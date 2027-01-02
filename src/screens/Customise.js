@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useTheme } from '../theme';
 import { Card, NumberField, Row, SwitchRow, T } from '../components';
 import { SheetPage, useDraft } from '../sheet';
-import { thousands, TODAY_SECTIONS } from '../utils';
+import { thousands, TODAY_SECTIONS, wholeGoal } from '../utils';
 import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 
 // What shows on Today, and how much of each daily target. Opened from Today and from Edit.
@@ -40,8 +40,8 @@ export default function Customise() {
                   <T v="small" style={{ flex: 1 }}>
                     Daily goal{tr.id === 'water' ? ` · ${thousands(tr.goal * tr.litresPer * 1000)} ml` : ''}
                   </T>
-                  <NumberField value={tr.goal} min={1} style={{ width: 96 }} accessibilityLabel={`${tr.name} daily goal`}
-                    onChange={(v) => setTracker(tr.id, (x) => (x.goal = Math.max(1, Math.round(v))))} />
+                  <NumberField value={tr.goal} min={1} max={tr.max} style={{ width: 96 }} accessibilityLabel={`${tr.name} daily goal`}
+                    onChange={(v) => setTracker(tr.id, (x) => (x.goal = wholeGoal(tr, v)))} />
                   <T v="small" style={{ width: 52 }}>{tr.unit}</T>
                 </Row>
               ) : null}

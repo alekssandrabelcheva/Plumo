@@ -157,7 +157,7 @@ run('logging', async () => {
 
   // 19. Goals number fields: decimals; an empty field restores the old value.
   await p.getByRole('tab', { name: 'Goals', exact: true }).first().click(); await p.getByText('Swim 20 km').first().click().catch(() => {});
-  const cur = p.getByLabel('Current').first();
+  const cur = p.getByLabel(/, so far$/).first();
   if (await cur.count()) {
     await cur.click(); await p.keyboard.press('Control+A'); await p.keyboard.type('4.5'); await cur.blur(); await p.waitForTimeout(300);
     assert.equal((await data(p, 'local-t')).set.goals[0].cur, 4.5);
@@ -179,14 +179,14 @@ run('logging', async () => {
   assert.equal(await p.getByText(/in a row/).count(), 0, 'the line replaces the streak line');
   assert.equal(await line(['2027-03-14']), 'Sunday is empty · Fill it in →');
   assert.equal(await line(['2027-03-12', '2027-03-14']), 'Friday and Sunday are empty · Fill them in →');
-  assert.equal(await line(['2027-03-10', '2027-03-11', '2027-03-13', '2027-03-15']), '4 of the last 7 days are empty · Fill them in →');
+  assert.equal(await line(['2027-03-10', '2027-03-11', '2027-03-13', '2027-03-15']), null, 'after a longer gap nothing nags');
   assert.equal(await line(['2027-03-09']), null, 'outside the 7-day window');
   const three = await line(['2027-03-14', '2027-03-15', '2027-03-16']);
   if (three !== 'Sunday, Monday and Tuesday are empty · Fill them in →') {
     assert.match(three, /^Sunday, Monday and [Yy]esterday are empty · Fill them in →$/);
     warn.push(`catch-up copy: "${three}" (spec: "Sunday, Monday and Tuesday are empty · Fill them in →")`);
   }
-  console.log('✓ catch-up line: yesterday / one day / two days / ≥4 / none outside window / three days');
+  console.log('✓ catch-up line: yesterday / one day / two days / none after a longer gap / none outside window / three days');
 
   // Footer chain: Sunday → Monday → Tuesday (yesterday) → Back to today, each at the top.
   await p.getByText(three, { exact: true }).click();

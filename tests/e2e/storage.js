@@ -13,8 +13,8 @@ run('storage', async () => {
   await seed(p, { raw: JSON.stringify({ v: 2, set, years: ['2026', '2027'] }) });
   await p.evaluate(([a, c]) => { localStorage.setItem('plumo.days.local-t.2026', a); localStorage.setItem('plumo.days.local-t.2027', c); }, [JSON.stringify(y2026), JSON.stringify(y2027)]);
   await p.reload(); await p.getByText('Year of').waitFor();
-  // Started 1 Jun 2026; 3–8 Mar are empty, so the catch-up line replaces the streak line.
-  assert(await has(p, '6 of the last 7 days are empty · Fill them in →')); assert(!(await has(p, '1 day in a row')));
+  // Started 1 Jun 2026; 3–8 Mar are empty: after a longer gap nothing nags, the day count just starts again.
+  assert(!(await has(p, /Fill (it|them) in/))); assert(await has(p, '1 day in a row'));
   await p.getByRole('button', { name: 'Previous day' }).click();
   assert.equal(await p.getByLabel('The one thing that mattered today').inputValue(), 'Yesterday thing');
   await p.getByText('Back to today', { exact: true }).click();

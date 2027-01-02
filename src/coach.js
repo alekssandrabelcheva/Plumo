@@ -67,6 +67,7 @@ const COACH_ERRORS = {
   signed_out: 'Please sign in again to talk to your coach.',
   not_premium: 'Coaches are part of Premium.',
   rate_limited: 'That’s a lot of questions for one hour. Your coach will be back shortly.',
+  daily_limit: 'That was a lot for one day. Your coach will be back tomorrow.',
   premium_check_unavailable: 'Couldn’t check your subscription just now. Try again in a minute.',
   signin_check_unavailable: 'Couldn’t check your sign-in just now. Try again in a minute.',
   coach_declined: 'Your coach can’t help with that one. Try asking another way.',

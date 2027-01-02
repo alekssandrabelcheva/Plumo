@@ -70,10 +70,14 @@ run('live', async () => {
   // The coach: through the real server, with Premium checked, and without private text.
   await p.evaluate((u) => localStorage.setItem(`plumo.previewPremium.${u}`, JSON.stringify({ plan: 'yearly' })), uid); await p.reload(); await signedIn(p);
   await p.getByRole('button', { name: 'Coach', exact: true }).click();
+  // Asked once, before anything is sent; Not now sends nothing.
+  await p.getByText('Before you start', { exact: true }).waitFor(); assert.equal(await p.getByRole('switch', { name: /^Include steps/ }).getAttribute('aria-checked'), 'false');
+  await btn(p, 'Not now').click(); assert.equal(m.log.coach.length, 0); await p.getByRole('button', { name: 'Coach', exact: true }).click(); await btn(p, 'Allow and start').click();
   const ask = ph(p, 'Message your goals coach…'); await typeIn(p, ask, 'Help me plan'); await p.getByLabel('Send').click();
   await p.getByText('Coaches are part of Premium.').waitFor(); assert.equal(await ask.inputValue(), 'Help me plan');
   m.log.premium[uid] = true; await p.getByLabel('Send').click(); await p.getByText('Coach reply 1').waitFor();
   const sent = JSON.stringify(m.log.coach); assert(sent.includes('Help me plan') && !sent.includes('secret'), 'journal never sent');
+  assert(sent.includes("Today's trackers: Reading") || !sent.includes("Today's trackers"), "only non-health targets"); assert(!/(Steps|Sleep|Water|Exercise|Mindful\w*) \d/.test(sent), 'health numbers stay out until switched on');
   await btn(p, 'Close').click();
   console.log('✓ coach: refused without Premium (message kept), answers with it, no journal text sent');
 
@@ -109,16 +113,16 @@ run('live', async () => {
   await s.goto(SITE); await btn(s, 'I already have an account').click(); await signIn(s, 'fourth-pass-4');
   await s.getByLabel('Recovery code').waitFor({ timeout: 15000 }); await btn(s, 'Not now').click();
   await s.getByText('Skip', { exact: false }).first().click(); await signedIn(s);
-  await s.getByRole('tab', { name: 'Goals' }).click(); await typeIn(s, ph(s, 'Bloom'), 'Wrong'); await s.waitForTimeout(700);
+  await s.getByRole('tab', { name: 'Goals' }).click(); await typeIn(s, s.getByLabel('Word of the year'), 'Wrong'); await s.waitForTimeout(700);
   // Meanwhile the real plan has a word of its own, set on the first phone.
-  await p.getByRole('tab', { name: 'Goals' }).click(); await typeIn(p, ph(p, 'Bloom'), 'Steady'); const rv = m.backups[uid].rev;
+  await p.getByRole('tab', { name: 'Goals' }).click(); await typeIn(p, p.getByLabel('Word of the year'), 'Steady'); const rv = m.backups[uid].rev;
   for (let i = 0; i < 60 && m.backups[uid].rev === rv; i += 1) await p.waitForTimeout(250);
-  await typeIn(s, ph(s, 'Bloom'), 'er'); await s.waitForTimeout(700); // newer than the backup
+  await typeIn(s, s.getByLabel('Word of the year'), 'er'); await s.waitForTimeout(700); // newer than the backup
   await s.getByLabel('Account').first().click(); await s.getByText('Backup and sync', { exact: true }).click();
   await typeIn(s, s.getByLabel('Recovery code'), code); await btn(s, 'Unlock').click(); await s.getByText('Backup is on', { exact: true }).waitFor({ timeout: 15000 });
   await btn(s, 'Close').click(); await btn(s, 'Close').click().catch(() => {}); await s.getByRole('tab', { name: 'Goals' }).click();
-  await s.waitForTimeout(500); assert.equal(await ph(s, 'Bloom').inputValue(), 'Steady');
-  await p.reload(); await signedIn(p); await p.waitForTimeout(3000); await p.getByRole('tab', { name: 'Goals' }).click(); assert.equal(await ph(p, 'Bloom').inputValue(), 'Steady');
+  await s.waitForTimeout(500); assert.equal(await s.getByLabel('Word of the year').inputValue(), 'Steady');
+  await p.reload(); await signedIn(p); await p.waitForTimeout(3000); await p.getByRole('tab', { name: 'Goals' }).click(); assert.equal(await p.getByLabel('Word of the year').inputValue(), 'Steady');
   console.log('✓ "Not now", a fresh setup, then unlocking: the real plan wins over the fresh one');
 
   // A phone that was signed out by the server (not deleted) keeps its planner.

@@ -4,10 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { F, mix, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
-import { Card, Chip, Screen, T } from '../components';
+import { Btn, Card, Chip, LinkBtn, Notice, Screen, SwitchRow, T } from '../components';
+import { CoachFacts, NUMBERS_LABEL } from './Connected';
 import { askCoach, buildContext, COACH_URL, COACHES } from '../coach';
 import { useBilling } from '../billing';
 import { useAuth } from '../auth';
+import { announce } from '../reader';
 import { HEALTH_TRACKERS, useHealth } from '../health';
 import { Locked } from '../components';
 
@@ -71,9 +73,10 @@ export default function Coaches() {
   const insets = useSafeAreaInsets();
   const { set, days } = useStore();
   const health = useHealth();
-  // Numbers that may come from Health stay on the phone unless the person allowed coaches to see them.
-  const hide = health && health.on && !health.coach ? HEALTH_TRACKERS : [];
-  const { coach, setCoach } = useNav();
+  // Steps, sleep and the like stay on the phone unless the person allowed coaches to see them,
+  // wherever the numbers came from.
+  const hide = health && health.coach ? [] : HEALTH_TRACKERS;
+  const { coach, setCoach, back } = useNav();
   const [chats, setChats] = useState({ goals: [], food: [], week: [] }); // in memory only
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -108,6 +111,22 @@ export default function Coaches() {
     );
   }
   if (!COACH_URL) return <Setup />;
+  if (!health || !health.ready) return null;
+  // Before the first message on this phone: say what is sent and where, and ask.
+  if (!health.asked) {
+    return (
+      <Screen>
+        <View style={{ gap: 14, paddingTop: 12 }}>
+          <T v="hero">Before you start</T>
+          <CoachFacts />
+          <SwitchRow label={NUMBERS_LABEL} sub="Off unless you turn it on" value={health.coach} onValueChange={health.setCoach} />
+          <T v="small">You can change both in Account at any time.</T>
+          <Btn kind="fill" title="Allow and start" onPress={() => health.setAsked(true)} style={{ alignSelf: 'stretch' }} />
+          <LinkBtn title="Not now" onPress={back} color={th.mute} style={{ alignSelf: 'center' }} />
+        </View>
+      </Screen>
+    );
+  }
 
   const send = async () => {
     const v = text.trim();
@@ -121,6 +140,7 @@ export default function Coaches() {
     try {
       const reply = await askCoach(id, next, buildContext(set, days, hide), await token());
       setChats((c) => ({ ...c, [id]: [...(c[id] || []), { role: 'assistant', content: reply }] }));
+      announce(reply);
     } catch (e) {
       setErr(e.friendly ? e.message : 'Can’t reach the coach. Check your connection and try again.');
       // Put the message back so it isn't lost.
@@ -158,7 +178,7 @@ export default function Coaches() {
               <T v="label">Thinking…</T>
             </View>
           ) : null}
-          {err ? <T v="label" c={th.danger}>{err}</T> : null}
+          {err ? <Notice>{err}</Notice> : null}
         </ScrollView>
         <View
           style={{
@@ -178,6 +198,7 @@ export default function Coaches() {
             onChangeText={setText}
             placeholder={`Message your ${info.name.toLowerCase()}…`}
             placeholderTextColor={th.mute}
+            accessibilityLabel={`Message your ${info.name.toLowerCase()}`}
             multiline
             maxLength={2000}
             style={{
@@ -197,6 +218,8 @@ export default function Coaches() {
           <Pressable
             onPress={send}
             disabled={!text.trim() || busy}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !text.trim() || busy }}
             accessibilityLabel="Send"
             style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: th.fill, alignItems: 'center', justifyContent: 'center', opacity: !text.trim() || busy ? 0.45 : 1 }}
           >

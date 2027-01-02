@@ -1,6 +1,6 @@
 // Morning and evening reminders: local notifications scheduled on this phone (no server, no push tokens).
 // Settings are per phone, not synced: each phone has its own reminders.
-// The next 14 days are scheduled one by one, so the evening one can stay quiet on days that are
+// The next 30 days are scheduled one by one, so the evening one can stay quiet on days that are
 // already filled in, and the words can follow the plan. Re-scheduled whenever the app opens or the day changes.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';

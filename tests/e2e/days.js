@@ -20,7 +20,7 @@ let seedN = 7; const rnd = () => { seedN = (seedN * 1103515245 + 12345) % 214748
 run('days', async () => {
   const first = '2027-03-03'; // a Wednesday; the clocks change on 14 March (US) and 28 March (Europe)
   const { b, p, errs } = await start({ timezoneId: TZ, clock: at(first, 9) });
-  const go = async (k, h = 9) => { await p.clock.setSystemTime(at(k, h)); await p.goto(URL); await p.getByRole('tab', { name: 'Today' }).waitFor(); await p.waitForTimeout(150); };
+  const go = async (k, h = 9) => { await p.clock.setSystemTime(at(k, h)); await p.goto(URL); await p.getByRole('tab', { name: 'Today', includeHidden: true }).waitFor(); await p.waitForTimeout(150); };
   await p.goto(URL);
   for (const [f, t] of [['Your name', 'Ana'], ['Email', 'a@example.com'], ['Password (8+ characters)', 'goodpassword']]) await typeIn(p, p.getByPlaceholder(f, { exact: true }), t);
   await p.getByRole('button', { name: 'Create account', exact: true }).click(); await p.getByText('Skip', { exact: false }).first().click();

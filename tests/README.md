@@ -25,6 +25,8 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 | `reading.js` | Reading target on only when a reading habit or goal is chosen; switched on in Customise Today |
 | `interact2.js` | Old `{set,days}` data opens and is split into per-year keys; Today trackers/energy/areas/calm/people (+undo); Week → Edit → Customise; check-ins; Goals |
 | `days.js` | Six weeks of daily use by tapping, then New Year: ticks, streaks, weeks, journal, a habit added later, midnight with the app open and the clock change, against a separate count (`node days.js <dir> America/New_York` for another time zone) |
+| `safety.js` (`keys`, `phones`, `file`) | Uploads that fail before the app closes, new recovery codes, password reset, two phones on one day, a wrong clock, a full phone, restoring a file and undoing it, bringing the backup back after unreadable data |
+| `corners.js` | The free limit through a second setup, started examples, half-typed things, a re-added habit, looking back at a past year |
 | `storage.js` | Per-year days keys, unchanged years not rewritten, unreadable settings or year → error screen, Try again, never overwritten |
 | `review.js` | December pop-up, snooze, year review, rollover to the next year (`node review.js <dir> free` for the free plan) |
 | `year.js` | Year view (Week \| Year): ways in (Today Day N, Week link, Goals link), 12 Monday-first month blocks, colours vs legend swatches, every Colour by option (legend/summary), day panel (‹ ›, never past today, Fill it in / Open this day), weeks view (53 unique weeks, 28 Dec in Jan, future disabled, Open this week → check-in title), year nav and December plan year, goals card status, empty states, free month view + paywall, dark mode |

@@ -3,10 +3,11 @@ import React from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { F, useTheme } from '../theme';
 import { useStore } from '../store';
-import { Btn, Card, LinkBtn, Row, SwitchRow, T } from '../components';
+import { Btn, Card, LinkBtn, Notice, Row, SwitchRow, T } from '../components';
 import { shiftTime, timeLabel, useReminders } from '../reminders';
 import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 import { since } from '../sync';
+import { COACH_URL } from '../coach';
 
 function TimeStepper({ h, m, onChange, label }) {
   const th = useTheme();
@@ -36,7 +37,7 @@ export function RemindersCard() {
     <Card>
       <T v="h3">Reminders</T>
       <View style={{ borderBottomWidth: 0.5, borderBottomColor: th.line }}>
-        <SwitchRow label="Morning" sub={morning.on ? `${timeLabel(morning.h, morning.m)} · your habits and the one thing for today` : 'A gentle start to the day'}
+        <SwitchRow label="Morning" sub={morning.on ? `${timeLabel(morning.h, morning.m)} · one short line to start the day` : 'A gentle start to the day'}
           value={morning.on} onValueChange={(v) => r.update('morning', { on: v })} />
         {morning.on ? <TimeStepper label="Morning reminder" h={morning.h} m={morning.m} onChange={(t) => r.update('morning', t)} /> : null}
       </View>
@@ -47,11 +48,35 @@ export function RemindersCard() {
       </View>
       {r.denied ? (
         <>
-          <T v="label" c={th.danger}>Notifications are turned off for Plumo on this phone.</T>
+          <Notice>Notifications are turned off for Plumo on this phone.</Notice>
           <LinkBtn title="Open Settings →" onPress={() => Linking.openSettings()} />
         </>
       ) : null}
       {!r.available ? <T v="small">In this preview nothing is sent. Reminders work in the phone app.</T> : null}
+    </Card>
+  );
+}
+
+// What goes to the coaches, and where. Shown once before the first message, and here to read again.
+export function CoachFacts() {
+  return (
+    <>
+      <T>Your coach gets your messages and a short summary of your plan: your word of the year, goals, habits, daily targets, energy, today’s one thing and your weekly check-in.</T>
+      <T>They go through Plumo’s server to OpenAI, the company that runs the AI.</T>
+      <T>Your journal, gratitude, Don’t forget list and year review are never sent.</T>
+    </>
+  );
+}
+export const NUMBERS_LABEL = 'Include steps, water, exercise, sleep and mindful minutes';
+
+export function CoachCard() {
+  const h = useHealth();
+  if (!COACH_URL || !h || !h.ready || !h.asked) return null;
+  return (
+    <Card>
+      <T v="h3">Coaches</T>
+      <SwitchRow label="Let coaches see my messages and plan" sub="Needed to talk to a coach. Goes to OpenAI." value onValueChange={() => h.setAsked(false)} />
+      {h.on ? null : <SwitchRow label={NUMBERS_LABEL} value={h.coach} onValueChange={h.setCoach} sub={h.coach ? 'Sent with your coach messages' : 'Kept on this phone'} />}
     </Card>
   );
 }
@@ -101,7 +126,7 @@ export function HealthCard() {
           </Row>
         </>
       )}
-      {h.note ? <T v="label" c={th.ink} accessibilityLiveRegion="polite">{h.note}</T> : null}
+      {h.note ? <Notice c={th.ink}>{h.note}</Notice> : null}
       {h.preview ? <T v="small">Preview: these are made-up sample numbers, not real health data.</T> : null}
     </Card>
   );

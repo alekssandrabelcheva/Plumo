@@ -9,14 +9,15 @@
 //   REVENUECAT_SECRET_KEY      secret: /coach is only for people with the "premium" entitlement
 // Optional:
 //   PORT (8787), HOST (0.0.0.0; 127.0.0.1 when ALLOW_OPEN=1), COACH_MODEL (gpt-6.2-sol),
-//   COACH_LIMIT_PER_HOUR (40 per user), IP_LIMIT_PER_HOUR (120 per IP, checked before sign-in),
+//   COACH_LIMIT_PER_HOUR (40 per user), COACH_LIMIT_PER_DAY (100 per user), COACH_TOTAL_PER_DAY (5000, everyone
+//   together: a spending brake; counters start again when the server restarts, so set a limit at OpenAI too), IP_LIMIT_PER_HOUR (120 per IP, checked before sign-in),
 //   CLIENT_IP_HEADER (the header in which the host itself puts the visitor's address, e.g. x-real-ip on
 //   Railway; without it everyone behind the host's proxy shares one IP limit), TRUST_PROXY=1 (use the last
 //   X-Forwarded-For entry instead; only behind your own proxy), ALLOWED_ORIGINS (comma list for
 //   browser CORS; empty = none, the native app doesn't need it), REVENUECAT_ENTITLEMENT (premium),
 //   OPENAI_BASE_URL, REVENUECAT_API_URL.
 // Errors are JSON { error: <code>, message: <text> } with codes: bad_request (400), signed_out (401),
-// not_premium (403), not_found (404), too_large (413), rate_limited (429), coach_unavailable (502),
+// not_premium (403), not_found (404), too_large (413), rate_limited (429), daily_limit (429), coach_unavailable (502),
 // coach_declined (502), premium_check_unavailable (503), signin_check_unavailable (503).
 
 const crypto = require('crypto');
@@ -29,12 +30,14 @@ const HOST = env.HOST || (ALLOW_OPEN ? '127.0.0.1' : '0.0.0.0');
 const KEY = env.OPENAI_API_KEY || '';
 const MODEL = env.COACH_MODEL || 'gpt-6.2-sol';
 const LIMIT = Number(env.COACH_LIMIT_PER_HOUR) || 40;
+const DAY_LIMIT = Number(env.COACH_LIMIT_PER_DAY) || 100;
+const DAY_TOTAL = Number(env.COACH_TOTAL_PER_DAY) || 5000;
 const IP_LIMIT = Number(env.IP_LIMIT_PER_HOUR) || 120;
 const TRUST_PROXY = env.TRUST_PROXY === '1';
 const IP_HEADER = (env.CLIENT_IP_HEADER || '').trim().toLowerCase();
 const ORIGINS = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 const API = (env.OPENAI_BASE_URL || 'https://api.openai.com').replace(/\/$/, '') + '/v1/responses';
-const MAX_BODY = 40 * 1024;
+const MAX_BODY = 128 * 1024; // in bytes: 12 long messages in Cyrillic or emoji fit
 const MAX_MESSAGES = 40; // accepted in a request
 const KEEP_MESSAGES = 12; // sent to the model
 const MAX_MSG = 2000;
@@ -53,6 +56,7 @@ const MESSAGES = {
   not_found: 'Not found.',
   too_large: 'That message is too long.',
   rate_limited: 'Too many messages this hour. Try again later.',
+  daily_limit: 'That was a lot for one day. Your coach will be back tomorrow.',
   coach_unavailable: 'The coach is unavailable right now. Try again in a moment.',
   coach_declined: "The coach can't help with that one. Try asking in a different way.",
   premium_check_unavailable: "We couldn't check your subscription right now. Try again in a moment.",
@@ -83,16 +87,16 @@ Strict limits:
 You are the Week coach. Help the person reflect on their week using their weekly check-in, habits and energy: celebrate what went well, be kind about what was hard, and help them choose one focus for next week.`,
 };
 
-// Sliding one-hour windows. Separate maps so IP and user ids never collide.
-function limiter(max) {
+// Sliding windows (an hour unless given). Separate maps so IP and user ids never collide.
+function limiter(max, span = 3600e3) {
   const hits = new Map();
   setInterval(() => {
     const now = Date.now();
-    for (const [k, list] of hits) if (!list.some((t) => now - t < 3600e3)) hits.delete(k);
+    for (const [k, list] of hits) if (!list.some((t) => now - t < span)) hits.delete(k);
   }, 600e3).unref();
   return (key) => {
     const now = Date.now();
-    const list = (hits.get(key) || []).filter((t) => now - t < 3600e3);
+    const list = (hits.get(key) || []).filter((t) => now - t < span);
     if (list.length >= max) {
       hits.set(key, list);
       return true;
@@ -104,6 +108,8 @@ function limiter(max) {
 }
 const ipLimited = limiter(IP_LIMIT);
 const userLimited = limiter(LIMIT);
+const userDayLimited = limiter(DAY_LIMIT, 24 * 3600e3);
+const totalLimited = limiter(DAY_TOTAL, 24 * 3600e3);
 
 function clientIp(req) {
   if (IP_HEADER) {
@@ -166,7 +172,8 @@ function validate(body) {
     if (!m || (m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string' || !m.content.trim()) {
       return 'Each message needs role user/assistant and text content';
     }
-    if (m.content.length > MAX_MSG) return `Each message must be at most ${MAX_MSG} characters`;
+    // The coach's own earlier replies can be longer: clean() shortens them.
+    if (m.role === 'user' && m.content.length > MAX_MSG) return `Each message must be at most ${MAX_MSG} characters`;
     if (m.role === 'assistant' && i > 0 && msgs[i - 1].role === 'assistant') return 'Assistant messages cannot follow each other';
   }
   if (msgs[msgs.length - 1].role !== 'user') return 'The last message must be from the user';
@@ -182,9 +189,10 @@ function clean(messages) {
   const out = [];
   for (const m of messages.slice(-KEEP_MESSAGES)) {
     if (!out.length && m.role !== 'user') continue;
+    const content = m.content.slice(0, MAX_MSG);
     const last = out[out.length - 1];
-    if (last && last.role === m.role) last.content += '\n\n' + m.content;
-    else out.push({ role: m.role, content: m.content });
+    if (last && last.role === m.role) last.content += '\n\n' + content;
+    else out.push({ role: m.role, content });
   }
   return out;
 }
@@ -222,7 +230,7 @@ async function askModel(coach, messages, context, userId) {
         store: false,
         ...(userId ? { safety_identifier: safetyId(userId) } : {}),
       }),
-      signal: AbortSignal.timeout(40000),
+      signal: AbortSignal.timeout(30000),
     });
     data = await res.json().catch(() => null);
   } catch (e) {
@@ -254,7 +262,7 @@ async function currentUser(req) {
   try {
     r = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       headers: { Authorization: `Bearer ${m[1]}`, apikey: ANON_KEY },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(6000),
     });
   } catch (e) {
     console.error('[auth]', e.message);
@@ -281,7 +289,7 @@ async function hasPremium(userId) {
   try {
     r = await fetch(`${RC_API}/v1/subscribers/${encodeURIComponent(userId)}`, {
       headers: { Authorization: `Bearer ${RC_SECRET}` },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(6000),
     });
   } catch (e) {
     console.error('[premium]', e.message);
@@ -347,11 +355,19 @@ const server = http.createServer(async (req, res) => {
     if (problem) return send(req, res, 400, { error: 'bad_request', message: problem });
     const messages = clean(body.messages);
     if (!messages.length) return send(req, res, 400, { error: 'bad_request', message: 'No user message' });
+    // Only messages that would cost something count towards the day.
+    if (userDayLimited(who)) return sendError(req, res, 429, 'daily_limit');
+    if (totalLimited('all')) {
+      console.error('[coach] daily total reached (COACH_TOTAL_PER_DAY)');
+      return sendError(req, res, 502, 'coach_unavailable');
+    }
     const reply = await askModel(body.coach, messages, body.context, userId);
     return send(req, res, 200, { reply });
   } catch (e) {
     if (e.code === 'too_large') return rejectTooLarge(req, res);
-    if (e.code) return sendError(req, res, e.status, e.code);
+    // Only our own errors have a status; a dropped connection has just a code (ECONNRESET).
+    if (e.status) return sendError(req, res, e.status, e.code);
+    if (req.destroyed && !req.complete) return undefined; // the phone hung up: nobody to answer
     console.error('[coach]', e.message);
     return sendError(req, res, 502, 'coach_unavailable');
   }

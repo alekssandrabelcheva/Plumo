@@ -47,7 +47,7 @@ run('acct', async () => {
 
   // Example goals don't count: the first own goal replaces them; the limit is 2 own goals.
   await p.getByRole('tab', { name: 'Goals' }).click();
-  await p.getByText('These are example goals. Your first own goal replaces them.').waitFor();
+  await p.getByText('These are example goals. Your first own goal replaces them, except any you’ve started.').waitFor();
   assert.equal(await p.getByText('The free plan includes 1 goal.').count(), 0);
   await p.getByText('New goal', { exact: true }).click();
   for (const [t, n] of [['Learn to swim', '10']]) {
@@ -56,7 +56,7 @@ run('acct', async () => {
     if (await p.getByText('New goal', { exact: true }).count() && !(await p.getByPlaceholder('Goal, e.g. Learn to swim').count())) await p.getByText('New goal', { exact: true }).click();
   }
   await p.getByText('The free plan includes 1 goal.').waitFor();
-  assert.equal(await p.getByText('These are example goals. Your first own goal replaces them.').count(), 0);
+  assert.equal(await p.getByText('These are example goals. Your first own goal replaces them, except any you’ve started.').count(), 0);
   assert.equal(await p.getByPlaceholder('Goal title').count(), 1);
   console.log('✓ Goals: examples not counted, first own goal replaces them, limit 1 own goal');
 

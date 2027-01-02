@@ -89,6 +89,25 @@ export function healthShare(filledDay, tr, ids) {
   return !from.length ? '' : from.length === shown.length ? 'all' : 'some';
 }
 
+// How many days back to read: all of a gap since the last import, plus two for phones and watches that
+// sync late. Never more than `first`, the first import's reach.
+export function importDays(last, now, first) {
+  if (!last) return first;
+  return Math.min(first, Math.max(3, Math.ceil((now - last) / 86400000) + 2));
+}
+
+// Days whose marks (hf: which numbers Health filled in) are missing or old: { date: { trackerId: value } }.
+export function healthMarks(filled, days) {
+  const out = {};
+  for (const [d, vals] of Object.entries(filled)) {
+    const day = days[d] || {};
+    for (const [id, v] of Object.entries(vals)) {
+      if ((day.tr || {})[id] === v && (day.hf || {})[id] !== v) (out[d] = out[d] || {})[id] = v;
+    }
+  }
+  return out;
+}
+
 // Which days change, and how: { date: { trackerId: newValue } }. Only raises numbers.
 export function healthChanges(byDay, set, days) {
   const out = {};

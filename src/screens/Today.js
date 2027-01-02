@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
-import { areaColor, F, mix, useTheme } from '../theme';
+import { areaColor, F, onColor, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { BackupNudge } from './Backup';
 import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 import { healthShare } from '../healthMath';
-import { AreaDot, Btn, Card, Chip, DateNav, Input, LinkBtn, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
-import { activeTrackers, activityStreak, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, isDue, keepFor, keepSub, overdue, thousands, today, weekdayName, yearInfo } from '../utils';
+import { AreaDot, Btn, Card, Chip, DateNav, Input, LinkBtn, MAX_GROW, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
+import { activeTrackers, activityStreak, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, fmtShort, isDue, keepFor, keepSub, nextPlanYear, overdue, thousands, today, weekdayName, yearInfo } from '../utils';
 
 function Section({ title, right, children }) {
   return (
@@ -28,7 +28,7 @@ function Year() {
   const word = set.word.trim();
   return (
     <View style={{ gap: 8, paddingBottom: 22 }}>
-      <Text style={{ fontFamily: F.serif, fontSize: 36, lineHeight: 40, color: th.ink }}>
+      <Text accessibilityRole="header" style={{ fontFamily: F.serif, fontSize: 36, lineHeight: 40, color: th.ink, fontVariant: ['lining-nums'] }}>
         {word ? (
           <>
             Year of <Text style={{ fontFamily: F.serifItalic, color: th.deep }}>{word}</Text>
@@ -51,7 +51,7 @@ function Year() {
       {today() > `${set.year}-12-31` ? (
         <Row gap={6} style={{ flexWrap: 'wrap' }}>
           <T v="small">{set.year} is done.</T>
-          <LinkBtn title={`Plan ${set.year + 1} →`} onPress={() => setWelcomeNewYear(true)} />
+          <LinkBtn title={`Plan ${nextPlanYear(set)} →`} onPress={() => setWelcomeNewYear(true)} />
         </Row>
       ) : null}
     </View>
@@ -80,7 +80,7 @@ function Segments({ n, of, onSet }) {
           hitSlop={{ top: 6, bottom: 6 }}
           style={{ flex: 1, height: 32, justifyContent: 'center' }}
         >
-          <View style={{ height: 14, borderRadius: 3, backgroundColor: i < n ? (th.dark ? '#8fb3c4' : '#a7c4d1') : th.track }} />
+          <View style={{ height: 14, borderRadius: 3, backgroundColor: i < n ? th.water : th.track }} />
         </Pressable>
       ))}
     </View>
@@ -133,7 +133,7 @@ function Tracker({ t, count, onSet, yesterday }) {
       hitSlop={4}
       style={({ pressed }) => [{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.4 }]}
     >
-      <Text style={{ fontSize: 22, color: disabled ? th.line : th.mute, fontFamily: F.sans }}>{label}</Text>
+      <Text maxFontSizeMultiplier={MAX_GROW} style={{ fontSize: 22, color: disabled ? th.line : th.mute, fontFamily: F.sans }}>{label}</Text>
     </Pressable>
   );
   const met = count >= t.goal;
@@ -223,16 +223,16 @@ function People({ date }) {
             <View style={{ flex: 1 }}>
               <T v="med" numberOfLines={1}>{p.name}</T>
               <T v="small" c={due ? th.deep : undefined}>
-                {n == null ? 'Not yet' : n === 0 ? 'Today' : `${n} ${n === 1 ? 'day' : 'days'} ago`} · every {p.every} days
+                {n == null ? 'Not yet' : n < 0 ? `On ${fmtShort(p.last)}` : n === 0 ? 'Today' : `${n} ${n === 1 ? 'day' : 'days'} ago`} · every {p.every} days
               </T>
             </View>
-            <Btn
+            {n < 0 ? null : <Btn
               small
               kind={done ? 'soft' : due ? 'primary' : 'ghost'}
               title={done ? 'Done ✓' : 'Reached out'}
               label={done ? `Reached out to ${p.name}. Tap to undo` : `Reached out to ${p.name}`}
               onPress={() => toggle(p)}
-            />
+            />}
           </Row>
         );
       })}
@@ -358,13 +358,11 @@ export default function Today() {
         backLabel="Back to today"
         onBack={isToday ? null : () => setDay(t)}
       />
-      {/* Only while a gap is recent (the last 3 days); otherwise the streak line is back. */}
-      {isToday && empties.length && empties[empties.length - 1] >= addDays(t, -3) ? (
+      {/* Only for a short, recent gap. Someone back after a longer break just starts again. */}
+      {isToday && empties.length && empties.length <= 3 && empties[empties.length - 1] >= addDays(t, -3) ? (
         <LinkBtn
           title={
-            empties.length >= 4
-              ? `${empties.length} of the last 7 days are empty · Fill them in →`
-              : `${names(empties)} ${empties.length === 1 ? 'is' : 'are'} empty · ${empties.length === 1 ? 'Fill it in' : 'Fill them in'} →`
+            `${names(empties)} ${empties.length === 1 ? 'is' : 'are'} empty · ${empties.length === 1 ? 'Fill it in' : 'Fill them in'} →`
           }
           onPress={() => setDay(empties[0])}
           style={{ alignSelf: 'center', minHeight: 36, marginBottom: 6 }}
@@ -478,8 +476,8 @@ export default function Today() {
                         onPress={() => upd((d) => { if (d.ar[a.id] === n) delete d.ar[a.id]; else d.ar[a.id] = n; })}
                         style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' }}
                       >
-                        <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: on ? 0 : 1, borderColor: th.line, backgroundColor: on ? col : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                          <Text allowFontScaling={false} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? th.onRose : th.mute }}>{n}</Text>
+                        <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: on ? 0 : 1, borderColor: th.edge, backgroundColor: on ? col : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text allowFontScaling={false} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? onColor(col) : th.mute }}>{n}</Text>
                         </View>
                       </Pressable>
                     );

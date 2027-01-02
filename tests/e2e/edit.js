@@ -43,7 +43,7 @@ run('edit', async () => {
 
   // Example goals don't count; the first own goal replaces them.
   await openEdit();
-  assert(await has(p, '0 of 1 on the free plan.')); assert(await has(p, 'These are examples. Adding your own goal replaces them.'));
+  assert(await has(p, '0 of 1 on the free plan.')); assert(await has(p, 'These are examples. Your first own goal replaces them, except any you’ve started.'));
   await typeIn(p, p.getByPlaceholder('New goal…'), 'Learn piano'); await typeIn(p, p.getByPlaceholder('Target', { exact: true }), '12'); await typeIn(p, p.getByPlaceholder('Unit', { exact: true }), 'lessons');
   await p.getByRole('button', { name: 'Add', exact: true }).click();
   assert.deepEqual(await p.getByLabel('Goal title').evaluateAll((es) => es.map((e) => e.value)), ['Learn piano']);
@@ -52,10 +52,10 @@ run('edit', async () => {
 
   // Calm mind list: rename, remove (footer undo), add.
   assert(await has(p, 'Turned off on Today. Switch it on in Customise Today.'));
-  await typeIn(p, p.getByLabel('Calm moment').first(), 'Ten slow breaths', { clear: true });
+  await typeIn(p, p.getByLabel('Calm moment', { exact: true }).first(), 'Ten slow breaths', { clear: true });
   await p.getByLabel('Remove 10 minutes outside').click(); await p.getByText('Calm moment will be removed').waitFor();
   await typeIn(p, p.getByPlaceholder('Add a calm moment…'), 'Stretch my back'); await p.keyboard.press('Enter');
-  assert.deepEqual(await p.getByLabel('Calm moment').evaluateAll((es) => es.map((e) => e.value)), ['Ten slow breaths', 'Phone away for an hour', 'Stretch my back']);
+  assert.deepEqual(await p.getByLabel('Calm moment', { exact: true }).evaluateAll((es) => es.map((e) => e.value)), ['Ten slow breaths', 'Phone away for an hour', 'Stretch my back']);
   // People: add with every 14 days, then change to every 30 days.
   await typeIn(p, p.getByPlaceholder('Add someone…'), 'Mum');
   await p.getByRole('button', { name: 'every 14 days' }).click(); await p.getByRole('button', { name: 'Add', exact: true }).click();

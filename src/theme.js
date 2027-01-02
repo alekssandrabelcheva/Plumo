@@ -53,8 +53,10 @@ export const PALETTES = {
   },
 };
 Object.values(PALETTES).forEach((p) => {
-  p.light = { ...p.light, dark: false, areas: p.areas };
-  p.dark = { ...p.dark, dark: true, areas: p.areas };
+  // edge: outlines of things you tap (circles, chips, boxes), 3:1 against the page. line is only for dividers.
+  // water: the glasses on Today.
+  p.light = { ...p.light, dark: false, areas: p.areas, edge: mix(p.light.mute, p.light.bg, 0.25), water: '#568ea7' };
+  p.dark = { ...p.dark, dark: true, areas: p.areas, edge: mix(p.dark.mute, p.dark.bg, 0.4), water: '#8fb3c4' };
 });
 
 // The chosen palette belongs to this phone, like reminders: it isn't part of the planner or the
@@ -110,6 +112,13 @@ export function areaColor(c, theme) {
 function hex(h) {
   const s = h.replace('#', '');
   return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16));
+}
+
+// Black or white, whichever reads better on a colour.
+export function onColor(c) {
+  const [r, g, b] = hex(c).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (l + 0.05) >= 4.5 ? '#ffffff' : '#1b201a';
 }
 
 // Five colour levels for the year view, from empty (the track colour) to strongest.

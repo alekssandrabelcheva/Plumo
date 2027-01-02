@@ -1,6 +1,6 @@
 // Run: cp src/merge.js tests/merge-copy.mjs && node tests/merge.test.mjs
 import assert from 'node:assert/strict';
-import { mergeSnaps } from './merge-copy.mjs';
+import { adoptPlan, baseFrom, merge3, mergeSnaps, replaceSnap } from './merge-copy.mjs';
 
 const S = (set, setT, days = {}, dayT = {}) => ({ set, setT, days, dayT });
 let n = 0;
@@ -36,5 +36,64 @@ ok('equal stamps but different content keep this phone and upload it', () => {
 ok('merging never deletes a day', () => {
   const r = mergeSnaps(S({}, 9, {}, {}), S({}, 1, { '2026-12-31': { j: 'x' } }, { '2026-12-31': 1 }));
   assert.equal(r.merged.days['2026-12-31'].j, 'x');
+});
+const d = '2027-01-02';
+const B = (s, base, more = {}) => ({ ...s, base, ...more });
+ok('two phones, one day: each field is kept from the phone that changed it', () => {
+  const was = { jr: '', h: { a: true }, tr: { water: 2 } };
+  const phone = B(S({}, 1, { [d]: { jr: 'mine', h: { a: true }, tr: { water: 4 } } }, { [d]: 5 }), { days: { [d]: was } });
+  const r = mergeSnaps(phone, S({}, 1, { [d]: { jr: '', h: { b: true }, tr: { water: 3, steps: 9000 } } }, { [d]: 9 }));
+  assert.deepEqual(r.merged.days[d], { jr: 'mine', h: { b: true }, tr: { water: 4, steps: 9000 } });
+  assert(r.merged.dayT[d] > 9); assert(r.toLocal && r.toRemote);
+});
+ok('both wrote in the journal: both texts stay, once', () => {
+  const go = (base, l, r) => mergeSnaps(B(S({}, 1, { [d]: { jr: l } }, { [d]: 5 }), { days: { [d]: { jr: base } } }), S({}, 1, { [d]: { jr: r } }, { [d]: 6 })).merged.days[d].jr;
+  assert.equal(go('Hi.', 'Hi. Phone.', 'Hi. Tablet.'), 'Hi. Tablet.\n\nPhone.');
+  assert.equal(go('', 'one', 'one two'), 'one two');
+});
+ok('a day not changed here takes the backup’s, whatever the clocks say', () => {
+  const r = mergeSnaps(B(S({}, 1, { [d]: { jr: 'old' } }, { [d]: 99 }), { days: {} }), S({}, 1, { [d]: { jr: 'new' } }, { [d]: 6 }));
+  assert.equal(r.merged.days[d].jr, 'new'); assert.equal(r.toRemote, false);
+});
+ok('the plan: habits, check-ins and removals from both phones', () => {
+  const was = { word: 'Calm', habits: [{ id: 'a', name: 'Walk' }, { id: 'b', name: 'Read' }], checkins: {} };
+  const phone = { word: 'Brave', habits: [{ id: 'a', name: 'Walk' }, { id: 'c', name: 'Swim' }], checkins: {} }; // b removed, c added
+  const tablet = { word: 'Calm', habits: [{ id: 'a', name: 'Walk far' }, { id: 'b', name: 'Read' }], checkins: { '2027-01-04': { good: 'x' } } };
+  const r = mergeSnaps(B(S(phone, 5), { set: was, days: {} }), S(tablet, 9)).merged;
+  assert.deepEqual(r.set, { word: 'Brave', habits: [{ id: 'a', name: 'Walk far' }, { id: 'c', name: 'Swim' }], checkins: { '2027-01-04': { good: 'x' } } });
+  assert(r.setT > 9);
+});
+ok('a planner restored on another phone: old days don’t come back, new writing here stays', () => {
+  const here = B(S({ w: 1 }, 5, { '2026-01-01': { jr: 'old' }, [d]: { jr: 'just now' } }, {}), { days: { [d]: {} } }, { gen: 0 });
+  const r = mergeSnaps(here, { ...S({ w: 2 }, 9, { '2026-02-02': { jr: 'file' } }, {}), gen: 7 });
+  assert.deepEqual(Object.keys(r.merged.days).sort(), ['2026-02-02', d]); assert.equal(r.merged.set.w, 2); assert.equal(r.merged.gen, 7);
+});
+ok('base: only what differs from the backup', () => {
+  const b = baseFrom({ set: { w: 1 }, days: { [d]: { jr: 'x' }, '2027-01-01': { jr: 'y' } } }, { set: { w: 1 }, days: { '2027-01-01': { jr: 'y' } } });
+  assert.deepEqual(b, { days: { [d]: {} } });
+});
+ok('unlocking late: the backup’s plan stays, what was really used here is added', () => {
+  const here = S({ onboarded: true, habits: [{ id: 'x1', name: 'read', area: '' }, { id: 'x2', name: 'Sing', area: 'zz' }, { id: 'x3', name: 'Unused' }], goals: [{ id: 'g', title: 'Row', cur: 3, ms: [] }], keep: [{ id: 'k', t: 'Pill' }], people: [], checkins: { '2027-01-04': { good: 'mine' } }, reviews: {} }, 50, { [d]: { h: { x1: true, x2: true } } }, { [d]: 50 });
+  const there = S({ onboarded: true, habits: [{ id: 'r1', name: 'Read' }], goals: [], areas: [], checkins: {}, reviews: {} }, 9, { [d]: { h: {}, jr: 'there' } }, { [d]: 9 });
+  const r = mergeSnaps(adoptPlan(here, there), there).merged;
+  assert.deepEqual(r.set.habits.map((h) => h.name), ['Read', 'Sing']); assert.equal(r.set.goals[0].title, 'Row'); assert.equal(r.set.keep.length, 1); assert.equal(r.set.checkins['2027-01-04'].good, 'mine');
+  assert.deepEqual(r.days[d], { h: { r1: true, x2: true }, jr: 'there' });
+});
+ok('check-ins and the year review: both texts stay, and "no mood yet" never beats a mood', () => {
+  const c = (good, mood) => ({ checkins: { '2027-01-04': { good, mood, hard: '', next: '' } } });
+  assert.deepEqual(merge3(c('', 0), c('mine', 4), c('theirs', 0), false).checkins['2027-01-04'], { good: 'theirs\n\nmine', mood: 4, hard: '', next: '' });
+  const v = (x) => ({ reviews: { 2027: { answers: { proud: x } } } });
+  assert.equal(merge3(v(''), v('a'), v('b'), true).reviews[2027].answers.proud, 'b\n\na');
+});
+ok('a planner restored on another phone: a check-in written here stays', () => {
+  const here = B(S({ word: 'Old', checkins: { '2027-01-04': { good: 'mine' } } }, 5), { set: { word: 'Old', checkins: {} }, days: {} }, { gen: 0 });
+  assert.deepEqual(mergeSnaps(here, { ...S({ word: 'File', checkins: {} }, 9), gen: 7 }).merged.set, { word: 'File', checkins: { '2027-01-04': { good: 'mine' } } });
+});
+ok('a restore uploaded late: what was written elsewhere since is kept, older days are not', () => {
+  const file = { ...S({ word: 'File', checkins: {}, reviews: {} }, 10, { [d]: { jr: 'file' } }, { [d]: 10 }), gen: 10, replace: true };
+  const old = S({ word: 'Old', checkins: {} }, 5, { '2026-01-01': { jr: 'old' } }, { '2026-01-01': 5 });
+  assert.equal(replaceSnap(file, old), file);
+  const r = replaceSnap(file, S({ word: 'Old', checkins: { '2027-01-04': { good: 'new' } } }, 12, { '2026-01-01': { jr: 'old' }, [d]: { jr: 'since' }, '2027-01-03': { jr: 'later' } }, { '2026-01-01': 5, [d]: 12, '2027-01-03': 13 }));
+  assert.deepEqual(Object.keys(r.days).sort(), [d, '2027-01-03']); assert.match(r.days[d].jr, /since[\s\S]*file/); assert.equal(r.set.word, 'File'); assert.equal(r.set.checkins['2027-01-04'].good, 'new');
 });
 console.log(`${n} merge checks passed`);

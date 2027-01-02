@@ -4,13 +4,13 @@ import { areaColorOf, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
 import { Bars, Btn, Card, Dot, Input, LinkBtn, Locked, ProgressBar, Row, Screen, T } from '../components';
-import { MONTHS, MOODS, REVIEW_OPENS, REVIEW_QUESTIONS, reviewOpen, thousands, today, yearInfo, yearStats } from '../utils';
+import { keepYear, MONTHS, MOODS, nextPlanYear, REVIEW_OPENS, REVIEW_QUESTIONS, reviewOpen, thousands, today, yearInfo, yearStats } from '../utils';
 
 function Num({ n, label }) {
   const th = useTheme();
   return (
     <View style={{ width: '50%', paddingVertical: 12, paddingRight: 12 }}>
-      <Text style={{ fontFamily: F.serif, fontSize: 34, lineHeight: 38, color: th.ink }}>{n}</Text>
+      <Text style={{ fontFamily: F.serif, fontSize: 34, lineHeight: 38, color: th.ink, fontVariant: ['lining-nums'] }}>{n}</Text>
       <T v="small">{label}</T>
     </View>
   );
@@ -24,20 +24,24 @@ export default function Review() {
   const th = useTheme();
   const { set, days, updateSet } = useStore();
   const { premium } = useBilling();
-  const { setWelcomeNewYear } = useNav();
-  const year = set.year;
+  const { setWelcomeNewYear, reviewYear } = useNav();
+  // A past year opens as it ended; otherwise it's the plan year.
+  const year = reviewYear && reviewYear < set.year ? reviewYear : set.year;
+  const past = year < set.year;
   const st = yearStats(set, days, year);
   const info = yearInfo(year);
   const r = set.reviews[year] || { answers: {}, word: '', done: false };
-  const over = reviewOpen(set);
+  const over = past || reviewOpen(set);
+  const word = (past ? r.planWord || '' : set.word).trim();
+  const goals = past ? r.goals || [] : set.goals;
   const edit = (fn) =>
     updateSet((s) => {
-      const cur = s.reviews[year] || { answers: {}, word: '', snooze: null, done: false, goals: [] };
+      const cur = s.reviews[year] || { answers: {}, word: '', snooze: null, done: false, goals: [], planWord: '' };
       fn(cur);
       s.reviews[year] = cur;
     });
   // Reached before it opens (say, from an old link): say when it opens instead.
-  if (!reviewOpen(set)) {
+  if (!over) {
     return (
       <Screen>
         <View style={{ gap: 10, paddingTop: 12 }}>
@@ -48,26 +52,28 @@ export default function Review() {
     );
   }
   const finish = () =>
-    edit((c) => {
-      c.done = true;
-      c.goals = set.goals.map((g) => ({ title: g.title, cur: g.cur, target: g.target, unit: g.unit }));
-      c.planWord = set.word;
+    updateSet((s) => {
+      keepYear(s);
+      s.reviews[year].done = true;
     });
-  const habitRows = set.habits
+  // A past year shows the habits it ended with; one kept before they were saved shows those that were ticked.
+  const kept = past && r.habits && r.habits.length ? r.habits : null;
+  const habitRows = (kept || set.habits)
     .map((h) => ({ h, n: st.habits[h.id] || 0 }))
+    .filter(({ n }) => !past || kept || n > 0)
     .sort((a, b) => b.n - a.n);
   const maxMonth = Math.max(1, ...st.months.map((m) => m.active));
-  const nextYear = year + 1;
+  const nextYear = past ? year + 1 : nextPlanYear(set);
 
   return (
     <Screen>
       <View style={{ gap: 8, paddingBottom: 20 }}>
-        <Text style={{ fontFamily: F.serif, fontSize: 40, lineHeight: 44, color: th.ink }}>
+        <Text accessibilityRole="header" style={{ fontFamily: F.serif, fontSize: 40, lineHeight: 44, color: th.ink, fontVariant: ['lining-nums'] }}>
           {year} <Text style={{ fontFamily: F.serifItalic, color: th.deep }}>in review</Text>
         </Text>
         <T mute>
-          {set.word.trim() ? `Your year of ${set.word.trim()}. ` : ''}
-          {info.before ? `${year} hasn’t started yet, so this fills in as you go.` : over ? 'Take ten quiet minutes to look back.' : `So far: day ${info.dayN} of ${info.len}.`}
+          {word ? `Your year of ${word}. ` : ''}
+          {info.before ? `${year} hasn’t started yet, so this fills in as you go.` : past ? 'Here’s how it went.' : over ? 'Take ten quiet minutes to look back.' : `So far: day ${info.dayN} of ${info.len}.`}
         </T>
       </View>
 
@@ -97,6 +103,7 @@ export default function Review() {
               labels={MONTHS.map((m) => m[0])}
               highlight={st.bestMonth ? MONTHS.indexOf(st.bestMonth) : -1}
               height={80}
+              summary={`Days with something logged: ${MONTHS.map((m, i) => `${m} ${st.months[i].active}`).join(', ')}`}
             />
             <T v="small">Days with something logged, each month.</T>
           </Card>
@@ -124,8 +131,8 @@ export default function Review() {
             </T>
             {st.goals ? (
               <View style={{ gap: 6 }}>
-                {set.goals.map((g) => (
-                  <Row key={g.id} style={{ justifyContent: 'space-between' }}>
+                {goals.map((g, i) => (
+                  <Row key={g.id || i} style={{ justifyContent: 'space-between' }}>
                     <T numberOfLines={1} style={{ flex: 1 }}>{g.title}</T>
                     <T v="small" c={g.cur >= g.target ? th.deep : th.mute}>{g.cur >= g.target ? 'Done' : `${thousands(g.cur)} of ${thousands(g.target)}`}</T>
                   </Row>
@@ -163,7 +170,7 @@ export default function Review() {
         </View>
       </Card>
 
-      <Card>
+      {past ? null : <Card>
         {r.done ? (
           <>
             <T v="h3">Ready for {nextYear}?</T>
@@ -177,7 +184,7 @@ export default function Review() {
             {today() > `${year}-12-31` ? <LinkBtn title={`Or skip the review and plan ${nextYear} →`} onPress={() => setWelcomeNewYear(true)} color={th.mute} /> : null}
           </>
         )}
-      </Card>
+      </Card>}
     </Screen>
   );
 }

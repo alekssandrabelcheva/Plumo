@@ -33,7 +33,7 @@ export default function Journal() {
       />
       <Card>
         <T v="h3">Gratitude</T>
-        <Input multiline placeholder="Three small things I'm grateful for…" value={log.gr} onChangeText={(v) => updateDay(journalDay, (d) => (d.gr = v))} />
+        <Input multiline placeholder="Three small things I’m grateful for…" value={log.gr} onChangeText={(v) => updateDay(journalDay, (d) => (d.gr = v))} />
         <T v="h3">Journal</T>
         <Input multiline style={{ minHeight: 160 }} placeholder="Write freely. Only you can read this." value={log.jr} onChangeText={(v) => updateDay(journalDay, (d) => (d.jr = v))} />
         <T v="small" mute>Saves as you type.</T>
@@ -48,6 +48,8 @@ export default function Journal() {
           entries.map((l) => (
             <Pressable
               key={l.date}
+              accessibilityRole="button"
+              accessibilityHint="Opens this day at the top"
               onPress={() => {
                 setJournalDay(l.date);
                 scrollRef.current && scrollRef.current.scrollTo({ y: 0, animated: true });

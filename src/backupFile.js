@@ -19,13 +19,24 @@ export function readBackupFile(text) {
   if (!j || typeof j !== 'object' || !j.set || typeof j.set !== 'object' || (j.app && j.app !== 'plumo')) {
     throw new Error('That file isn’t a Plumo backup.');
   }
+  if (j.app === 'plumo' && Number(j.v) > 1) throw new Error('This file is from a newer version of Plumo. Update the app, then open it.');
   const days = {};
   if (j.days && typeof j.days === 'object') {
     Object.keys(j.days).forEach((k) => {
       if (isValidIso(k) && j.days[k] && typeof j.days[k] === 'object') days[k] = j.days[k];
     });
   }
-  return { set: migrate(j.set), days, saved: typeof j.saved === 'string' ? j.saved : '' };
+  return { set: migrate(j.set), days, saved: isValidIso(j.saved) ? j.saved : '' };
+}
+
+// The file is made in the app's temporary folder before it's shared, and it isn't locked: remove old ones
+// when the app opens, and when someone signs out or deletes their account.
+export function cleanBackupFiles() {
+  if (Platform.OS === 'web') return;
+  try {
+    const { Paths } = require('expo-file-system');
+    Paths.cache.list().forEach((f) => { if (/^plumo-backup-.*\.json$/.test(f.name)) f.delete(); });
+  } catch (e) {}
 }
 
 export async function saveBackupFile(set, days) {
@@ -59,5 +70,8 @@ export async function pickBackupFile() {
   const asset = r.assets[0];
   if (asset.file && asset.file.text) return asset.file.text();
   const { File } = require('expo-file-system');
-  return new File(asset.uri).text();
+  const copy = new File(asset.uri);
+  const text = await copy.text();
+  try { copy.delete(); } catch (e) {} // it was only a copy of the file they picked
+  return text;
 }

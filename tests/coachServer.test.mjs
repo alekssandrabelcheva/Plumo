@@ -1,6 +1,7 @@
 // The coach server, started the way a host starts it, against stand-ins (tests/e2e/mock-live.js).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { createRequire } from 'node:module';
 const { mock } = createRequire(import.meta.url)('./e2e/mock-live.js');
 const m = mock(); await new Promise((r) => m.server.listen(8795, r));
@@ -51,10 +52,32 @@ try {
   assert.deepEqual([many[11], many[12]], ['signed_out', 'rate_limited']);
   ip = '4.4.4.4'; assert.equal((await ask({}, null)).error, 'signed_out'); // someone else isn't affected
   assert.equal((await fetch(`${AT}/account/delete`, { method: 'POST' })).status, 404);
+  // A phone that loses signal halfway through sending must not take the server down for everyone.
+  const sol = await person('sol@example.com'); m.log.premium[sol.user.id] = true; ip = '6.6.6.6';
+  await new Promise((r) => { const s = net.connect(8796, '127.0.0.1', () => { s.write(`POST /coach HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${sol.access_token}\r\nx-real-ip: 6.6.6.6\r\nContent-Length: 500\r\n\r\n{"coa`); setTimeout(() => { s.destroy(); r(); }, 400); }); });
+  await new Promise((r) => setTimeout(r, 300));
+  // A long earlier reply is shortened, not refused; a long message in Cyrillic fits too.
+  const long = [{ role: 'user', content: 'Я'.repeat(1900) }, { role: 'assistant', content: 'b'.repeat(2600) }, { role: 'user', content: 'And then?' }];
+  const before = m.log.coach.length; assert.equal((await ask({ messages: long }, sol.access_token)).status, 200);
+  assert.equal(m.log.coach[before].input[1].content.length, 2000);
+  assert.equal((await ask({ messages: [{ role: 'user', content: 'c'.repeat(2001) }] }, sol.access_token)).status, 400);
+  const eleven = Array.from({ length: 11 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'Я'.repeat(1900) }));
+  assert.equal((await ask({ messages: eleven }, sol.access_token)).status, 200);
   // A restart by the host lets a reply under way finish.
   const two = await person('mia@example.com'); m.log.premium[two.user.id] = true; m.log.ai = 'slow'; ip = '5.5.5.5';
   const late = ask({}, two.access_token); await new Promise((r) => setTimeout(r, 500)); c.kill('SIGTERM');
   assert.equal((await late).reply, 'Slow reply'); assert.equal(await c.ended, 0);
   for (const secret of [m.keys.AI, m.keys.RC, token, 'nora@example.com', 'Steady']) assert(!c.out.includes(secret), 'nothing private in the log');
 } finally { c.kill('SIGKILL'); m.server.close(); m.server.closeAllConnections(); }
-console.log('coach server: settings, sign-in, Premium, OpenAI request and errors, limits, clean restart');
+// The daily limits: one person's, and everyone's together.
+const n = mock(); await new Promise((r) => n.server.listen(8795, r));
+const d = boot({ ...keys, COACH_LIMIT_PER_DAY: '2', COACH_TOTAL_PER_DAY: '3' });
+try {
+  await up();
+  const say = async (t) => (await (await fetch(`${AT}/coach`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ coach: 'goals', messages: [{ role: 'user', content: 'Hi' }] }) })).json());
+  const a = await person('a@example.com'); const b = await person('b@example.com'); n.log.premium[a.user.id] = true; n.log.premium[b.user.id] = true;
+  assert((await say(a.access_token)).reply); assert((await say(a.access_token)).reply); assert.equal((await say(a.access_token)).error, 'daily_limit');
+  assert((await say(b.access_token)).reply); assert.equal((await say(b.access_token)).error, 'coach_unavailable');
+  assert.equal(n.log.coach.length, 3); assert(d.out.includes('daily total'));
+} finally { d.kill('SIGKILL'); n.server.close(); n.server.closeAllConnections(); }
+console.log('coach server: dropped connection, long messages, daily limits, settings, sign-in, Premium, OpenAI request and errors, limits, clean restart');

@@ -19,7 +19,7 @@ Plumo is made by [legal name or company], [address], [country]. Questions: [priv
 | Email address | To send sign-up and password reset codes. | [email sender, region] |
 | Your planner, including journal and any health numbers in it | Backup and using more than one phone. Encrypted on your phone with a key locked by your password and recovery code. | Supabase, [region] |
 | Subscription status and purchase history | To unlock Premium. We never see your card. | Apple or Google, and RevenueCat |
-| Coach messages and a short summary | Only when you use a coach. The summary holds your word of the year, goals, habits, daily targets and progress, energy, today's one thing and your weekly check-in. | Our server at [host, region], then OpenAI |
+| Coach messages and a short summary | Only after you allow it, once, before your first message. You can switch it off in Account. The summary holds your word of the year, goals, habits, daily targets and progress, energy, today's one thing and your weekly check-in. | Our server at [host, region], then OpenAI |
 | A scrambled account number | Sent with coach messages, so misuse by one person doesn't block everyone. It doesn't contain your name or email. | OpenAI |
 | IP address | To limit misuse of our server. Kept in memory for about an hour. | Our server; our hosts may also keep short-lived logs |
 
@@ -29,7 +29,7 @@ consent (health numbers), and our legitimate interest in keeping the service saf
 ## Apple Health and Health Connect
 Only if you connect it, Plumo reads steps, water, exercise, sleep and mindful minutes to fill in your daily
 targets. It never writes anything back. These numbers stay in your planner and its encrypted backup. Coaches see
-them only if you switch that on. They are never used for advertising or sold.
+steps, water, exercise, sleep and mindful minutes, typed in or read from Health, only if you switch that on. They are never used for advertising or sold.
 
 ## Reminders
 Reminders are scheduled on your phone. Nothing is sent to us.

@@ -18,7 +18,7 @@ run('interact2', async () => {
     days: { '2025-03-02': { h: { h9: true }, jr: 'Older entry' }, '2026-12-25': { h: { h9: true }, jr: 'Old entry' } } }));
   });
   await p.reload(); await p.waitForSelector('text=Year of');
-  assert(await p.getByText('Yoga').isVisible()); await tab('Goals'); assert.equal(await p.getByLabel('Current').inputValue(), '25');
+  assert(await p.getByText('Yoga').isVisible()); await tab('Goals'); assert.equal(await p.getByLabel(/, so far$/).inputValue(), '25');
   await tab('Journal'); assert(await p.getByText('Old entry').isVisible()); console.log('✓ v1 data opens in new layout');
   let s = await data(p, 'local-t');
   assert.equal(s.v, 2); assert.deepEqual(s.years, ['2025', '2026']); assert.equal(s.days['2026-12-25'].jr, 'Old entry'); assert.equal(s.days['2025-03-02'].jr, 'Older entry');
@@ -81,9 +81,9 @@ run('interact2', async () => {
   await p.getByPlaceholder('Goal, e.g. Learn to swim').click(); await p.keyboard.type('Swim');
   await p.getByPlaceholder('Target (e.g. 12)').click(); await p.keyboard.type('1,5');
   await p.getByText('Add goal').click();
-  await p.getByLabel('More Swim').click(); await typeIn(p, p.getByLabel('Current'), '0.75', { clear: true, blur: true });
+  await p.getByLabel('More Swim').click(); await typeIn(p, p.getByLabel(/, so far$/), '0.75', { clear: true, blur: true });
   await p.getByText(/^Details/).click(); await p.getByPlaceholder('Add a milestone…').click(); await p.keyboard.type('Lesson 1'); await p.keyboard.press('Enter');
-  await typeIn(p, p.getByPlaceholder('Bloom'), 'Calm', { clear: true });
+  await typeIn(p, p.getByLabel('Word of the year'), 'Calm', { clear: true });
   s = await data(p, 'local-t');
   assert.equal(s.set.goals[0].target, 1.5); assert.equal(s.set.goals[0].cur, 0.75); assert.equal(s.set.goals[0].ms[0].t, 'Lesson 1'); assert.equal(s.set.word, 'Calm'); assert.equal(s.set.trackers[0].goal, 8);
   console.log('✓ Goals: vision word, add goal, decimals, milestones');

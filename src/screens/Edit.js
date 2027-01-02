@@ -5,9 +5,9 @@ import { useNav } from '../store';
 import { useBilling } from '../billing';
 import { FREE, freeCount, freeWord } from '../config';
 import { HABIT_IDEAS } from '../suggestions';
-import { AreasEditor, Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, Row, SwitchRow, T } from '../components';
+import { AreasEditor, Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, Notice, Row, SwitchRow, T, useOneTap } from '../components';
 import { SheetPage, useDraft } from '../sheet';
-import { MAX_AREAS, nextAreaColor, nid, thousands, today } from '../utils';
+import { dropExamples, MAX_AREAS, newGoalDue, nextAreaColor, nid, ownGoals, readNumber, thousands, today } from '../utils';
 
 // Small colour dots to pick a life area; the chosen one gets a ring, tap it again for none.
 function AreaDots({ set, value, onChange }) {
@@ -27,7 +27,7 @@ function AreaDots({ set, value, onChange }) {
           </Pressable>
         );
       })}
-      <T v="small" style={{ marginLeft: 4, flexShrink: 1 }} numberOfLines={1}>{cur ? cur.name : 'No area'}</T>
+      <T v="small" style={{ marginLeft: 4, flexShrink: 1, minWidth: 60 }} numberOfLines={1}>{cur ? cur.name : 'No area'}</T>
     </Row>
   );
 }
@@ -68,13 +68,15 @@ export default function Edit() {
   const [gUnit, setGUnit] = useState('');
   const [gMsg, setGMsg] = useState('');
   const targetRef = useRef(null);
+  const [areaTxt, setAreaTxt] = useState('');
+  const oneTap = useOneTap();
   const [calmTxt, setCalmTxt] = useState('');
   const [person, setPerson] = useState('');
   const [every, setEvery] = useState(7);
-  const realGoals = s.sample ? 0 : s.goals.length;
+  const realGoals = ownGoals(s).length;
   const habitsFull = !premium && s.habits.length >= FREE.habits;
   const goalsFull = !premium && realGoals >= FREE.goals;
-  const gT = parseFloat(String(gTarget).replace(',', '.'));
+  const gT = readNumber(gTarget);
 
   // A new goal needs its number before it can be saved: stay here, say so, and go to that field.
   const ready = () => {
@@ -93,17 +95,23 @@ export default function Edit() {
     if (keep()) fn();
   };
   const editIn = (list, id, fn) => d.edit((x) => { const it = x[list].find((q) => q.id === id); if (it) fn(it); });
+  // Removed and added again before saving: the same habit, with its history.
+  const habitNamed = (x, name, area) => {
+    const was = d.start.habits.find((h) => h.name.trim().toLowerCase() === name.toLowerCase());
+    if (was && !x.habits.some((h) => h.id === was.id)) return { ...was, name, area: x.areas.some((a) => a.id === area) ? area : was.area };
+    return { id: nid('h'), from: today(), name, area: x.areas.some((a) => a.id === area) ? area : '' };
+  };
   const addHabit = (name = hName, area = hArea) => {
     const n = name.trim();
     if (!n || habitsFull) return;
-    d.edit((x) => { x.habits.push({ id: nid('h'), from: today(), name: n, area: x.areas.some((a) => a.id === area) ? area : '' }); });
+    d.edit((x) => { x.habits.push(habitNamed(x, n, area)); });
     setHName('');
   };
   const addGoal = () => {
-    if (!gTitle.trim() || !(gT > 0) || goalsFull) return;
+    if (!gTitle.trim() || !(gT > 0) || goalsFull || !oneTap()) return;
     d.edit((x) => {
-      if (x.sample) { x.goals = []; x.sample = false; }
-      x.goals.push({ id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: `${x.year}-12-31`, ms: [] });
+      dropExamples(x);
+      x.goals.push({ id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: newGoalDue(x), from: today(), ms: [] });
     });
     setGTitle(''); setGTarget(''); setGUnit(''); setGMsg('');
   };
@@ -121,15 +129,20 @@ export default function Edit() {
     setEvery(7);
   };
   // Typed into an "add" field but not added yet: Save adds it too.
-  const typed = [hName.trim(), calmTxt.trim(), person.trim(), goalsFull ? '' : gTitle.trim()].some(Boolean);
+  const newArea = (x) => {
+    const n = areaTxt.trim();
+    if (n && x.areasOn && x.areas.length < MAX_AREAS && !x.areas.some((a) => a.name.trim().toLowerCase() === n.toLowerCase())) x.areas.push({ id: nid('a'), name: n, c: nextAreaColor(x.areas) });
+  };
+  const typed = [hName.trim(), s.areasOn ? areaTxt.trim() : '', calmTxt.trim(), person.trim(), goalsFull ? '' : gTitle.trim()].some(Boolean);
   const pending = typed
     ? (x) => {
-        if (hName.trim() && (premium || x.habits.length < FREE.habits)) x.habits.push({ id: nid('h'), from: today(), name: hName.trim(), area: x.areas.some((a) => a.id === hArea) ? hArea : '' });
+        if (hName.trim() && (premium || x.habits.length < FREE.habits)) x.habits.push(habitNamed(x, hName.trim(), hArea));
+        newArea(x);
         if (calmTxt.trim()) x.calm.push({ id: nid('c'), t: calmTxt.trim() });
         if (person.trim()) x.people.push({ id: nid('p'), name: person.trim(), every, last: null });
-        if (gTitle.trim() && gT > 0) {
-          if (x.sample) { x.goals = []; x.sample = false; }
-          if (premium || x.goals.length < FREE.goals) x.goals.push({ id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: `${x.year}-12-31`, ms: [] });
+        if (gTitle.trim() && gT > 0 && !goalsFull) {
+          dropExamples(x);
+          x.goals.push({ id: nid('g'), title: gTitle.trim(), area: '', cur: 0, target: gT, unit: gUnit.trim(), due: newGoalDue(x), from: today(), ms: [] });
         }
       }
     : null;
@@ -178,7 +191,7 @@ export default function Edit() {
       </Section>
 
       <Section title="Goals" sub={premium ? 'As many as you like.' : freeCount(realGoals, 'goals')}>
-        {s.sample && s.goals.length ? <T v="small">These are examples. Adding your own goal replaces them.</T> : null}
+        {s.sample && s.goals.length ? <T v="small">These are examples. Your first own goal replaces them, except any you’ve started.</T> : null}
         {s.goals.map((g) => (
           <View key={g.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: 4 }}>
             <Row gap={4}>
@@ -196,7 +209,7 @@ export default function Edit() {
         ) : (
           <View style={{ gap: 8 }}>
             <Input placeholder="New goal…" next={gTitle.trim() ? targetRef : undefined} value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} />
-            {gMsg ? <T v="label" c={th.danger} accessibilityLiveRegion="polite">{gMsg}</T> : null}
+            {gMsg ? <Notice>{gMsg}</Notice> : null}
             {gTitle.trim() ? (
               <Row gap={12}>
                 <Input ref={targetRef} style={{ flex: 1, minWidth: 0 }} placeholder="Target" value={gTarget} onChangeText={(v) => { setGTarget(v); setGMsg(''); }} keyboardType="decimal-pad" />
@@ -247,6 +260,8 @@ export default function Edit() {
         {s.areasOn ? (
           <AreasEditor
             areas={s.areas}
+            typed={areaTxt}
+            setTyped={setAreaTxt}
             onRename={(id, v) => editIn('areas', id, (x) => (x.name = v))}
             onAdd={(n) => d.edit((x) => { x.areas.push({ id: nid('a'), name: n, c: nextAreaColor(x.areas) }); })}
             onRemove={(a) => d.drop(`“${a.name || 'Life area'}” will be removed`, (x) => {
@@ -259,7 +274,10 @@ export default function Edit() {
         {s.areasOn ? <T v="small">{s.areas.length} of {MAX_AREAS}</T> : null}
       </Section>
 
-      <LinkBtn title="Start over with the welcome setup" onPress={() => go(() => setWelcomeAgain(true))} color={th.mute} style={{ alignSelf: 'center', marginTop: 4 }} />
+      <View style={{ alignItems: 'center', marginTop: 4 }}>
+        <LinkBtn title="Start over with the welcome setup" onPress={() => go(() => setWelcomeAgain(true))} color={th.mute} />
+        <T v="small">Your past days and journal stay.</T>
+      </View>
     </SheetPage>
   );
 }

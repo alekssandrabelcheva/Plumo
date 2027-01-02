@@ -12,7 +12,9 @@ import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
 import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold';
 
 import { F, usePalette, useTheme } from './src/theme';
-import { Logo } from './src/components';
+import { Logo, MAX_GROW, Notice } from './src/components';
+import { announce } from './src/reader';
+import { cleanBackupFiles } from './src/backupFile';
 import { NavProvider, StoreProvider, TABS, useNav, useStore } from './src/store';
 import Today from './src/screens/Today';
 import Week from './src/screens/Week';
@@ -31,7 +33,7 @@ import { HealthProvider } from './src/health';
 import Welcome from './src/screens/Welcome';
 import Review from './src/screens/Review';
 import QuickAdd from './src/screens/QuickAdd';
-import { addDays, reviewDue, today } from './src/utils';
+import { addDays, monday, nextPlanYear, reviewDue, today } from './src/utils';
 import { AUTH_MODE, AuthProvider, useAuth } from './src/auth';
 import { BILLING_MODE, BillingProvider } from './src/billing';
 import { PREVIEW_ALLOWED } from './src/config';
@@ -52,25 +54,25 @@ function Header() {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Logo size={24} />
-          <Text style={{ fontFamily: F.serif, fontSize: 24, color: th.ink }}>Plumo</Text>
+          <Text maxFontSizeMultiplier={MAX_GROW} style={{ fontFamily: F.serif, fontSize: 24, color: th.ink }}>Plumo</Text>
         </View>
         {inTabs ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Pressable onPress={() => open('Edit')} accessibilityRole="button" accessibilityLabel="Edit your plan: habits, goals, people and life areas" hitSlop={6} style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' }}>
-              <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.mute }}>Edit</Text>
+              <Text maxFontSizeMultiplier={MAX_GROW} style={{ fontFamily: F.sansMed, fontSize: 14, color: th.mute }}>Edit</Text>
             </Pressable>
             <Pressable onPress={() => open('Coaches')} accessibilityRole="button" hitSlop={6} style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' }}>
-              <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.mute }}>Coach</Text>
+              <Text maxFontSizeMultiplier={MAX_GROW} style={{ fontFamily: F.sansMed, fontSize: 14, color: th.mute }}>Coach</Text>
             </Pressable>
             <Pressable onPress={() => open('Account')} accessibilityRole="button" accessibilityLabel="Account" hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: th.line, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: F.sansMed, fontSize: 13, color: th.ink }}>{initial}</Text>
+              <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: th.edge, alignItems: 'center', justifyContent: 'center' }}>
+                <Text maxFontSizeMultiplier={1.15} style={{ fontFamily: F.sansMed, fontSize: 13, color: th.ink }}>{initial}</Text>
               </View>
             </Pressable>
           </View>
         ) : (
           <Pressable onPress={back} accessibilityRole="button" hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
-            <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>Close</Text>
+            <Text maxFontSizeMultiplier={MAX_GROW} style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>Close</Text>
           </Pressable>
         )}
       </View>
@@ -89,15 +91,22 @@ const TAB_ICON = {
 function TabBar({ onAdd }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
-  const { tab, setTab } = useNav();
+  const { tab, setTab, setDay, setJournalDay, setWeek } = useNav();
+  // Today always opens on today. Journal and Week do when you tap them again.
+  const go = (t) => {
+    if (t === 'Today') setDay(today());
+    if (t === tab && t === 'Journal') setJournalDay(today());
+    if (t === tab && t === 'Week') setWeek(monday());
+    setTab(t);
+  };
   const item = (t) => {
     const on = t === tab;
     const c = on ? th.ink : th.mute;
     return (
-      <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={t}
+      <Pressable key={t} onPress={() => go(t)} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={t}
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, gap: 2 }}>
         <Svg width={22} height={22} viewBox="0 0 24 24">{TAB_ICON[t](c)}</Svg>
-        <Text style={{ fontFamily: on ? F.sansMed : F.sans, fontSize: 11, color: c }}>{t}</Text>
+        <Text maxFontSizeMultiplier={MAX_GROW} numberOfLines={1} style={{ fontFamily: on ? F.sansMed : F.sans, fontSize: 11, color: c }}>{t}</Text>
       </Pressable>
     );
   };
@@ -129,14 +138,16 @@ function useKeyboardOpen() {
 
 function Shell() {
   const th = useTheme();
-  const { tab, setTab, back, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, adding, setAdding } = useNav();
-  const { set } = useStore();
-  const [drafts, setDrafts] = React.useState({ thought: '', grateful: '', forget: '' });
+  const { tab, setTab, back, welcomeAgain, setWelcomeAgain, welcomeNewYear, setWelcomeNewYear, promptSeen, setPromptSeen, adding, setAdding } = useNav();
+  const { set, saveFailed } = useStore();
+  const [drafts, setDrafts] = React.useState({ thought: '', grateful: '', forget: null });
+  const sheetBack = React.useRef(null); // the + sheet's own Back, one level at a time
   const kbOpen = useKeyboardOpen();
   // Android back: close the + sheet or an open page, then go to Today, then leave the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (adding) { setAdding(false); return true; }
+      if (adding) { if (sheetBack.current) sheetBack.current(); else setAdding(false); return true; }
+      if (!promptSeen && reviewDue(set) && TABS.includes(tab)) { setPromptSeen(true); return true; }
       if (!set.onboarded || welcomeAgain || welcomeNewYear) return false;
       if (SHEETS.includes(tab)) return false; // the page asks about unsaved changes itself
       if (!TABS.includes(tab)) { back(); return true; }
@@ -144,15 +155,24 @@ function Shell() {
       return false;
     });
     return () => sub.remove();
-  }, [tab, set.onboarded, welcomeAgain, welcomeNewYear, back, setTab, adding]);
+  }, [tab, set.onboarded, welcomeAgain, welcomeNewYear, back, setTab, adding, promptSeen, set.reviews]);
   if (!set.onboarded) return <Welcome />;
   if (welcomeAgain) return <Welcome again onClose={() => { setWelcomeAgain(false); setTab('Today'); }} />;
   if (welcomeNewYear) return <Welcome newYear onClose={() => { setWelcomeNewYear(false); setTab('Today'); }} />;
   const Active = SCREENS[tab] || Today;
+  const prompt = !promptSeen && reviewDue(set) && tab !== 'Review';
+  // Screen readers shouldn't wander to the page behind an open sheet.
+  const covered = !!adding || prompt;
   return (
     <View style={{ flex: 1, backgroundColor: th.bg }}>
       <StatusBar style={th.dark ? 'light' : 'dark'} />
+      <View style={{ flex: 1 }} aria-hidden={covered} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
       {SHEETS.includes(tab) ? null : <Header />}
+      {saveFailed ? (
+        <View style={{ paddingHorizontal: 20, paddingVertical: 10, backgroundColor: th.cell }}>
+          <Notice c={th.ink}>New changes can’t be saved on this phone right now. It may be full: free up some space and keep Plumo open.</Notice>
+        </View>
+      ) : null}
       {/* iOS: screens handle the keyboard themselves (ScrollView insets / Coaches' own KAV).
           Android (edge-to-edge): shrink the content area above the keyboard. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="height" enabled={Platform.OS === 'android'}>
@@ -160,8 +180,9 @@ function Shell() {
       </KeyboardAvoidingView>
       {TABS.includes(tab) && !kbOpen ? <TabBar onAdd={() => setAdding(true)} /> : null}
       {SHEETS.includes(tab) ? null : <UndoBar above={TABS.includes(tab) ? 60 : 0} />}
-      {adding ? <QuickAdd start={adding === 'forget' ? 'forget' : null} onClose={() => setAdding(false)} drafts={drafts} setDrafts={setDrafts} /> : null}
-      {!promptSeen && reviewDue(set) && tab !== 'Review' ? <ReviewPrompt /> : null}
+      </View>
+      {adding ? <QuickAdd start={adding === 'forget' ? 'forget' : null} onClose={() => setAdding(false)} drafts={drafts} setDrafts={setDrafts} backRef={sheetBack} /> : null}
+      {prompt ? <ReviewPrompt /> : null}
     </View>
   );
 }
@@ -171,6 +192,7 @@ function UndoBar({ above = 0 }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
   const { undo, undoRemove } = useStore();
+  useEffect(() => { if (undo) announce(`${undo.label}. Undo is at the bottom of the page.`); }, [undo]);
   if (!undo) return null;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 12) + 8 + above, alignItems: 'center', paddingHorizontal: 16 }}>
@@ -179,7 +201,7 @@ function UndoBar({ above = 0 }) {
         style={{ flexDirection: 'row', alignItems: 'center', gap: 16, maxWidth: 420, width: '100%', backgroundColor: th.ink, borderRadius: 14, paddingLeft: 18, paddingRight: 6, minHeight: 50 }}
       >
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.sans, fontSize: 15, color: th.bg }}>{undo.label}</Text>
-        <Pressable onPress={undoRemove} accessibilityRole="button" accessibilityLabel="Undo" style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
+        <Pressable onPress={undoRemove} accessibilityRole="button" accessibilityLabel="Undo" hitSlop={8} style={{ minHeight: 48, paddingHorizontal: 16, justifyContent: 'center' }}>
           <Text style={{ fontFamily: F.sansBold, fontSize: 15, color: th.undo }}>Undo</Text>
         </Pressable>
       </View>
@@ -192,12 +214,12 @@ function ReviewPrompt() {
   const th = useTheme();
   const insets = useSafeAreaInsets();
   const { set, updateSet } = useStore();
-  const { open, setPromptSeen } = useNav();
+  const { open, setPromptSeen, setReviewYear } = useNav();
   const y = set.year;
   const ended = today() > `${y}-12-31`;
   const later = () => {
     updateSet((s) => {
-      const r = s.reviews[y] || { answers: {}, word: '', snooze: null, done: false, goals: [] };
+      const r = s.reviews[y] || { answers: {}, word: '', snooze: null, done: false, goals: [], planWord: '' };
       r.snooze = addDays(today(), 7);
       s.reviews[y] = r;
     });
@@ -209,14 +231,14 @@ function ReviewPrompt() {
         accessibilityViewIsModal
         style={{ backgroundColor: th.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 26, paddingBottom: Math.max(insets.bottom, 18) + 8, gap: 14 }}
       >
-        <Text style={{ fontFamily: F.serif, fontSize: 34, lineHeight: 38, color: th.ink }}>
+        <Text accessibilityRole="header" style={{ fontFamily: F.serif, fontSize: 34, lineHeight: 38, color: th.ink, fontVariant: ['lining-nums'] }}>
           {ended ? `${y} is done.` : `${y} is almost done.`}
         </Text>
         <Text style={{ fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: th.mute }}>
-          Take ten quiet minutes to look back: your year in numbers, what you’re proud of, what you learned, and what you’ll carry into {y + 1}.
+          Take ten quiet minutes to look back: your year in numbers, what you’re proud of, what you learned, and what you’ll carry into {nextPlanYear(set)}.
         </Text>
         <Pressable
-          onPress={() => { setPromptSeen(true); open('Review'); }}
+          onPress={() => { setPromptSeen(true); setReviewYear(null); open('Review'); }}
           accessibilityRole="button"
           style={{ minHeight: 50, borderRadius: 25, backgroundColor: th.fill, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
         >
@@ -241,6 +263,9 @@ class ErrorBoundary extends React.Component {
     super(props);
     this.state = { failed: false };
   }
+  componentDidCatch() {
+    hideOpening();
+  }
   static getDerivedStateFromError() {
     return { failed: true };
   }
@@ -248,10 +273,10 @@ class ErrorBoundary extends React.Component {
     if (!this.state.failed) return this.props.children;
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 14, backgroundColor: this.props.bg }}>
-        <Text style={{ fontFamily: F.serif, fontSize: 26, color: this.props.ink, textAlign: 'center' }}>Something went wrong on this page</Text>
-        <Text style={{ fontFamily: F.sans, fontSize: 15, color: this.props.mute, textAlign: 'center' }}>Your planner is safe. Go back to Today and carry on.</Text>
-        <Pressable accessibilityRole="button" onPress={() => { this.props.onReset(); this.setState({ failed: false }); }} style={{ minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: this.props.deep, justifyContent: 'center' }}>
-          <Text style={{ fontFamily: F.sansMed, color: this.props.onDeep, fontSize: 15 }}>Back to Today</Text>
+        <Text style={{ fontFamily: F.serif, fontSize: 26, color: this.props.ink, textAlign: 'center' }}>{this.props.title || 'Something went wrong on this page'}</Text>
+        <Text style={{ fontFamily: F.sans, fontSize: 15, color: this.props.mute, textAlign: 'center' }}>{this.props.text || 'Your planner is safe. Go back to Today and carry on.'}</Text>
+        <Pressable accessibilityRole="button" onPress={() => { if (this.props.onReset) this.props.onReset(); this.setState({ failed: false }); }} style={{ minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: this.props.deep, justifyContent: 'center' }}>
+          <Text style={{ fontFamily: F.sansMed, color: this.props.onDeep, fontSize: 15 }}>{this.props.action || 'Back to Today'}</Text>
         </Pressable>
       </View>
     );
@@ -276,10 +301,12 @@ const hideOpening = () => { SplashScreen.hideAsync().catch(() => {}); };
 // An account is required: signed-out people see the sign-up screen.
 function Gate() {
   const th = useTheme();
-  const { user, ready } = useAuth();
+  const { user, ready, signOut } = useAuth();
   // Signed out or account deleted: that account's reminders stop.
   const signedOut = ready && !user;
   React.useEffect(() => { if (signedOut) { hideOpening(); cancelReminders(); } }, [signedOut]);
+  // Backup files made for sharing aren't locked: none stay behind.
+  React.useEffect(cleanBackupFiles, [user && user.id]);
   if (!PREVIEW_ALLOWED && (AUTH_MODE === 'preview' || BILLING_MODE === 'preview')) {
     return (
       <View style={{ flex: 1, backgroundColor: th.bg, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }}>
@@ -293,7 +320,7 @@ function Gate() {
   if (!ready) return <View style={{ flex: 1, backgroundColor: th.bg }} />;
   if (!user) return <Auth />;
   return (
-    <StoreProvider key={user.id} uid={user.id}>
+    <StoreProvider key={user.id} uid={user.id} onSignOut={signOut}>
       <SyncProvider>
         <SyncGate>
           <NavProvider>
@@ -329,11 +356,14 @@ export default function App() {
   if (!ready) return null;
   return (
     <SafeAreaProvider style={{ backgroundColor: th.bg }}>
-      <AuthProvider>
-        <BillingProvider>
-          <Gate />
-        </BillingProvider>
-      </AuthProvider>
+      {/* The last net: something broke outside a page (the inner one has the tabs to go back to). */}
+      <ErrorBoundary bg={th.bg} ink={th.ink} mute={th.mute} deep={th.deep} onDeep={th.onRose} title="Something went wrong" text="Your planner is safe on this phone." action="Try again">
+        <AuthProvider>
+          <BillingProvider>
+            <Gate />
+          </BillingProvider>
+        </AuthProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }

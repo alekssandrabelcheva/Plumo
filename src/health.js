@@ -16,7 +16,6 @@ export const healthKey = (uid) => `plumo.health.${uid}`;
 export const HEALTH_TRACKERS = ['steps', 'water', 'move', 'sleep', 'mindful'];
 export const HEALTH_NAME = Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
 const FIRST_DAYS = 30; // how far back the first import goes
-const AGAIN_DAYS = 3; // later imports: watches and phones often sync a day or two late
 const MIN_GAP = 60 * 1000;
 
 // Expo Go can't load HealthKit or Health Connect: that needs Plumo's own app build.
@@ -25,7 +24,7 @@ const inExpoGo = Constants.executionEnvironment === 'storeClient' || Constants.a
 // ---------- Day boundaries (local time; never toISOString for day keys) ----------
 
 const startOf = (iso) => { const d = parse(iso); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
-import { dayList, healthChanges, healthFilled, localKey, minutesByDay, sleepByDay, toTrackerValues, utcStamp } from './healthMath';
+import { dayList, healthChanges, healthFilled, healthMarks, importDays, localKey, minutesByDay, sleepByDay, toTrackerValues, utcStamp } from './healthMath';
 export { healthChanges, toTrackerValues, sleepByDay, minutesByDay };
 
 // ---------- Sources ----------
@@ -203,9 +202,9 @@ export function HealthProvider({ children }) {
       .then((raw) => {
         const v = raw ? JSON.parse(raw) : {};
         // `filled` was added later: without it nothing is labelled until the next import.
-        if (live) setSt(now.current = { on: !!v.on, coach: !!v.coach, last: typeof v.last === 'number' ? v.last : 0, filled: v.filled && typeof v.filled === 'object' ? v.filled : {} });
+        if (live) setSt(now.current = { on: !!v.on, coach: !!v.coach, asked: !!v.asked, last: typeof v.last === 'number' ? v.last : 0, filled: v.filled && typeof v.filled === 'object' ? v.filled : {} });
       })
-      .catch(() => live && setSt(now.current = { on: false, coach: false, last: 0, filled: {} }));
+      .catch(() => live && setSt(now.current = { on: false, coach: false, asked: false, last: 0, filled: {} }));
     return () => { live = false; };
   }, [uid]);
 
@@ -221,14 +220,17 @@ export function HealthProvider({ children }) {
     if (!force && Date.now() - lastRun.current < MIN_GAP) return 0;
     lastRun.current = Date.now();
     const t = today();
-    const from = addDays(t, cur.last ? -(AGAIN_DAYS - 1) : -(FIRST_DAYS - 1));
+    const from = addDays(t, 1 - importDays(cur.last, Date.now(), FIRST_DAYS));
     let byDay;
     try { byDay = await source.read(from, t); } catch (e) { return 0; }
     if (!now.current.on) return 0; // disconnected while reading
     const { set: s, days: ds } = latest.current;
     const changes = healthChanges(byDay, s, ds);
-    Object.entries(changes).forEach(([d, vals]) => updateDay(d, (x) => { Object.assign(x.tr, vals); }));
-    save({ ...now.current, last: Date.now(), filled: { ...now.current.filled, ...healthFilled(byDay, s, ds) } });
+    Object.entries(changes).forEach(([d, vals]) => updateDay(d, (x) => { Object.assign(x.tr, vals); Object.assign(x.hf, vals); }));
+    const filled = { ...now.current.filled, ...healthFilled(byDay, s, ds) };
+    // Numbers filled in before they were marked on the day itself.
+    Object.entries(healthMarks(filled, ds)).filter(([d]) => !changes[d]).forEach(([d, vals]) => updateDay(d, (x) => { Object.assign(x.hf, vals); }));
+    save({ ...now.current, last: Date.now(), filled });
     return Object.keys(changes).length;
   }, [source, updateDay, save]);
 
@@ -249,7 +251,8 @@ export function HealthProvider({ children }) {
       const r = await source.connect();
       if (r === 'missing') { setNote('Install or update Health Connect from Google Play, then try again.'); return false; }
       if (!r) { setNote(`Plumo wasn’t given access. You can allow it in ${HEALTH_NAME}.`); return false; }
-      save({ on: true, coach: now.current ? now.current.coach : false, last: 0, filled: {} });
+      // Numbers from Health are asked about again, even if typed ones were already shared with coaches.
+      save({ on: true, coach: false, asked: now.current ? now.current.asked : false, last: 0, filled: {} });
       const n = await importNow(true);
       setNote(n ? `Filled in ${n} ${n === 1 ? 'day' : 'days'} from ${HEALTH_NAME}.` : `Connected. Nothing new to fill in yet.`);
       return true;
@@ -261,8 +264,10 @@ export function HealthProvider({ children }) {
     }
   }, [source, save, importNow]);
 
-  const disconnect = useCallback(() => { save({ on: false, coach: false, last: 0, filled: {} }); setNote(''); }, [save]);
+  const disconnect = useCallback(() => { save({ on: false, coach: false, asked: now.current.asked, last: 0, filled: {} }); setNote(''); }, [save]);
   const setCoach = useCallback((v) => save({ ...now.current, coach: !!v }), [save]);
+  // asked: this phone's person has said yes to sending their messages and plan to the coaches.
+  const setAsked = useCallback((v) => save({ ...now.current, asked: !!v, coach: v ? now.current.coach : false }), [save]);
   const refresh = useCallback(async () => {
     setBusy(true);
     const n = await importNow(true);
@@ -274,14 +279,15 @@ export function HealthProvider({ children }) {
     ready: !!st,
     on: !!(st && st.on),
     coach: !!(st && st.coach),
+    asked: !!(st && st.asked),
     last: st ? st.last : 0,
     filled: st ? st.filled : {},
     available: !!source,
     preview: !!(source && source.preview),
     expoGo: inExpoGo,
-    busy, note, connect, disconnect, setCoach, refresh,
+    busy, note, connect, disconnect, setCoach, setAsked, refresh,
     openSettings: () => source && source.openSettings(),
-  }), [st, source, busy, note, connect, disconnect, setCoach, refresh]);
+  }), [st, source, busy, note, connect, disconnect, setCoach, setAsked, refresh]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

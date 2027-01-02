@@ -58,7 +58,7 @@ assert.deepEqual(Object.keys(ck).sort(), ['2027-03-01', '2027-03-08', '2027-03-1
 assert.deepEqual(ck['2027-03-01'], { mood: 4, good: 'walks', hard: '', next: '' }); assert.equal(ck['2027-03-08'].mood, 0); assert.equal(ck['2027-03-15'].mood, 0); ok('check-ins sanitised: mood 0-5 integer, texts strings, bad keys dropped');
 const future = U.addDays(U.today(), 3); const past = U.addDays(U.today(), -10);
 const ppl = U.migrate({ people: [{ id: 'p1', name: 'Mum', every: 7, last: future, prev: past }, { id: 'p2', name: 'Dad', every: 5, last: past }] }).people;
-assert.equal(ppl[0].last, null); assert.equal(ppl[0].prev, past); assert.equal(ppl[1].last, past); assert.equal(ppl[1].every, 7); ok('people: last in the future becomes null, prev kept, odd intervals become 7');
+assert.equal(ppl[0].last, U.today()); assert.equal(ppl[0].prev, past); assert.equal(ppl[1].last, past); assert.equal(ppl[1].every, 7); ok('people: last in the future becomes today, prev kept, odd intervals become 7');
 
 // norm(): day logs
 const n2 = U.norm({ tr: { water: '3', steps: 'abc', reading: -2 }, en: 11 }, '2027-01-05');
@@ -147,3 +147,15 @@ ok('a habit counts from the day it was added');
   assert.equal(U.active(U.norm({ k: { a: true } }, '2027-01-05')), true);
 }
 ok('don’t forget: saved shape, daily stretches, one-offs wait and then go');
+
+// Numbers as people type them, goals, examples, and keeping a year.
+assert.deepEqual(['1,5', '1.5', '12', '', 'abc', '10,000', '10.000', '1 200'].map(U.readNumber), [1.5, 1.5, 12, NaN, NaN, 10000, 10000, 1200]); ok('readNumber(): commas, points and thousands');
+{
+  const s = { ...U.migrate({ year: 2027 }), sample: true, goals: [{ id: 'x', cur: 0, ms: [] }, { id: 'y', cur: 2, ms: [] }], word: 'Calm' };
+  U.dropExamples(s); assert.deepEqual(s.goals.map((g) => g.id), ['y']); assert.equal(s.sample, false);
+  s.goals = [{ id: 'g', title: 'Row', cur: 3, target: 5, unit: 'km' }]; U.keepYear(s);
+  assert.equal(s.reviews[2027].planWord, 'Calm'); assert.equal(s.reviews[2027].goals[0].cur, 3); assert(!s.reviews[2027].done); assert.equal(U.migrate(s).reviews[2027].habits.length, s.habits.length);
+  s.year = 2028; assert.deepEqual(U.pastReviews(s), [2027]); ok('dropExamples(), keepYear(), pastReviews()');
+}
+assert.equal(U.nextPlanYear({ year: 2026 }, '2026-12-20'), 2027); assert.equal(U.nextPlanYear({ year: 2025 }, '2027-02-01'), 2027); ok('nextPlanYear(): the next year, never one that is over');
+assert.equal(U.wholeGoal({ dec: true, max: 24 }, 7.52), 7.5); assert.equal(U.wholeGoal({ max: 100 }, 250.4), 100); assert.equal(U.wholeGoal({}, 0), 1); ok('wholeGoal()');

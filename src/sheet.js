@@ -6,9 +6,22 @@ import { BackHandler, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, useTheme } from './theme';
 import { useNav, useStore } from './store';
+import { announce, readerOn } from './reader';
 import { Btn, Screen } from './components';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
+
+// A name that was cleared goes back to what it was; something new that never got a name is left out.
+const NAMES = { habits: 'name', goals: 'title', people: 'name', calm: 't', areas: 'name' };
+function keepNames(s, before) {
+  Object.entries(NAMES).forEach(([list, field]) => {
+    s[list] = s[list].map((x) => {
+      if (x[field].trim()) return x;
+      const old = before[list].find((y) => y.id === x.id);
+      return old && old[field].trim() ? { ...x, [field]: old[field] } : x;
+    }).filter((x) => x[field].trim() || before[list].some((y) => y.id === x.id));
+  });
+}
 
 export function useDraft() {
   const { set, remove } = useStore();
@@ -37,7 +50,8 @@ export function useDraft() {
       return c;
     });
     if (undoTimer.current) clearTimeout(undoTimer.current);
-    undoTimer.current = setTimeout(() => setUndo(null), 6000);
+    undoTimer.current = setTimeout(() => setUndo(null), readerOn() ? 20000 : 6000);
+    announce(`${label}. Undo is at the bottom of the page.`);
   }, []);
   const undoDrop = useCallback(() => {
     if (undo) setDraft(undo.before);
@@ -56,11 +70,12 @@ export function useDraft() {
           s[k] = clone(draft[k]);
         });
         if (extra) extra(s);
+        keepNames(s, start.current);
       });
     },
     [changed.join(','), draft, remove]
   );
-  return { draft, edit, drop, undo, undoDrop, dirty, save };
+  return { start: start.current, draft, edit, drop, undo, undoDrop, dirty, save };
 }
 
 // The frame around a draft page: a top bar with Cancel, the page, and one button at the bottom

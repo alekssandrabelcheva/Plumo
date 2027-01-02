@@ -3,11 +3,12 @@ import { Linking, View } from 'react-native';
 import { useTheme } from '../theme';
 import { useAuth } from '../auth';
 import { useBilling } from '../billing';
+import { cleanBackupFiles } from '../backupFile';
 import { removeAccountData, useNav, useStore } from '../store';
 import { statusLine, useSync } from '../sync';
 import { LINKS } from '../config';
-import { Btn, Card, ConfirmLink, Input, LinkBtn, PalettePicker, Row, Screen, T } from '../components';
-import { HealthCard, RemindersCard } from './Connected';
+import { Btn, Card, ConfirmLink, Input, LinkBtn, Notice, PalettePicker, Row, Screen, T } from '../components';
+import { CoachCard, HealthCard, RemindersCard } from './Connected';
 
 export default function Account() {
   const th = useTheme();
@@ -40,7 +41,7 @@ export default function Account() {
 
       <Card>
         <T v="small">Name</T>
-        <Input value={name} onChangeText={setName} onBlur={saveName} onSubmitEditing={saveName} autoCapitalize="words" />
+        <Input value={name} accessibilityLabel="Your name" onChangeText={setName} onBlur={saveName} onSubmitEditing={saveName} autoCapitalize="words" />
       </Card>
 
       <Card>
@@ -84,7 +85,7 @@ export default function Account() {
             </Row>
           </>
         )}
-        {msg ? <T v="label" c={th.danger}>{msg}</T> : null}
+        {msg ? <Notice>{msg}</Notice> : null}
       </Card>
 
       <Card onPress={() => open('Backup')}>
@@ -98,11 +99,12 @@ export default function Account() {
 
       <RemindersCard />
       <HealthCard />
+      <CoachCard />
 
       <Card>
         <T v="h3">Your data</T>
         <T v="small">
-          Your planner, journal and gratitude are kept on this phone and, with backup on, in an encrypted copy that can’t be read without your password or recovery code. Your account holds your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to OpenAI, the company that runs the AI. Numbers from Apple Health or Health Connect are only included if you allow it. Your journal, gratitude, Don’t forget list and year review are never sent to a coach.
+          Your planner, journal and gratitude are kept on this phone and, with backup on, in an encrypted copy that can’t be read without your password or recovery code. Your account holds your name, email and plan. When you use a coach, it receives your messages and a short summary: your word of the year, goal, habit and target names and progress, energy, today’s one thing and your weekly check-in. That goes through our server to OpenAI, the company that runs the AI. Steps, water, exercise, sleep and mindful minutes are only included if you allow it. Your journal, gratitude, Don’t forget list and year review are never sent to a coach.
         </T>
         <Row gap={18} style={{ flexWrap: 'wrap' }}>
           <LinkBtn title="Privacy Policy" onPress={() => Linking.openURL(LINKS.privacy)} color={th.mute} />
@@ -136,6 +138,7 @@ export default function Account() {
                 sync.stop();
                 stopSaving();
                 await removeAccountData(uid).catch(() => {});
+                cleanBackupFiles();
               });
             } catch (e) {
               setMsg(e.message);

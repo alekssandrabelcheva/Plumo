@@ -7,7 +7,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
-import { Chip, ConfirmLink, DatePicker, Input, LinkBtn, T, Tick } from '../components';
+import { Chip, ConfirmLink, DatePicker, Input, LinkBtn, Notice, T, Tick } from '../components';
 import { addDays, fmtDate, getDay, keepFor, keepSub, monthsFrom, nid, thousands, today, tracker } from '../utils';
 
 // Adds a new paragraph to existing text.
@@ -52,23 +52,22 @@ const SPANS = [[1, '1 month'], [2, '2 months'], [3, '3 months'], [0, 'No end']];
 // Don't forget: type it, Enter adds it and stays for another. "Every day" is for things like
 // supplements: the end is counted from the start, which may be weeks ago.
 // Tapping something on the list opens it here to change it.
-function Forget({ text, setText, flash, done }) {
+// f is the whole form, kept by App while the sheet is closed, so leaving never loses it.
+export const freshForget = () => ({ id: null, t: '', every: false, from: today(), span: 0, until: null });
+function Forget({ f, setF, flash, done }) {
   const th = useTheme();
   const { set, days, updateSet } = useStore();
   const t = today();
-  const fresh = { id: null, t: '', every: false, from: t, span: 0, until: null };
-  const [f, setF] = useState(fresh);
   const change = (x) => setF((v) => ({ ...v, ...x }));
   const editing = !!f.id;
-  // While changing something, its words stay out of the draft for a new one.
-  const words = editing ? f.t : text;
+  const words = f.t;
   // span: whole months from the start; null: a date picked by hand.
   const until = !f.every ? null : f.span === null ? f.until : f.span ? monthsFrom(f.from, f.span) : null;
   const over = !!until && until < t;
   const ok = !!words.trim() && !over;
   const edit = (k) => {
     const span = k.until ? SPANS.map(([n]) => n).find((n) => n && monthsFrom(k.from, n) === k.until) || null : 0;
-    setF({ id: k.id, t: k.t, every: k.every, from: k.from, span, until: k.until });
+    setF({ id: k.id, t: k.t, every: k.every, from: k.from, span, until: k.until, draft: f.t.trim() ? f : null });
   };
   const save = () => {
     if (!ok) return;
@@ -80,14 +79,13 @@ function Forget({ text, setText, flash, done }) {
       if (old) Object.assign(old, item, { done: null });
       else s.keep.push({ id: nid('k'), ...item, done: null });
     });
-    if (!editing) setText('');
-    setF(fresh);
+    setF(f.draft || null);
     flash(editing ? 'Changed.' : 'Added. It’s on Today.');
   };
   const open = keepFor(set, days, t).filter((k) => k.every || !k.on);
   return (
     <>
-      <Input autoFocus adds value={words} onChangeText={editing ? (v) => change({ t: v }) : setText} onSubmitEditing={save} placeholder="e.g. Call the dentist" accessibilityLabel="Something not to forget" />
+      <Input autoFocus adds value={words} onChangeText={(v) => change({ t: v })} onSubmitEditing={save} placeholder="e.g. Call the dentist" accessibilityLabel="Something not to forget" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 }}>
         <Chip label="Just once" active={!f.every} onPress={() => change({ every: false })} />
         <Chip label="Every day" active={f.every} onPress={() => change({ every: true })} />
@@ -100,7 +98,7 @@ function Forget({ text, setText, flash, done }) {
             {SPANS.map(([n, label]) => <Chip key={label} label={label} active={f.span === n} onPress={() => change({ span: n })} />)}
           </View>
           {until ? <DatePicker key={`until-${f.id}`} label="Last day" value={until} onChange={(d) => change({ span: null, until: d })} /> : null}
-          {over ? <T v="label" c={th.danger} accessibilityLiveRegion="polite">That has already ended. Pick a longer time or a later start.</T>
+          {over ? <Notice>That has already ended. Pick a longer time or a later start.</Notice>
             : until ? <T v="small">Today is {until === t ? 'the last day' : keepSub({ every: true, from: f.from, until }, t)}.</T> : null}
         </View>
       ) : null}
@@ -108,8 +106,8 @@ function Forget({ text, setText, flash, done }) {
         style={{ minHeight: 48, borderRadius: 24, marginTop: 6, backgroundColor: ok ? th.fill : th.cell, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ fontFamily: F.sansBold, fontSize: 15, color: ok ? th.onRose : th.mute }}>{editing ? 'Save' : 'Add'}</Text>
       </Pressable>
-      {editing ? <LinkBtn title="Cancel" onPress={() => setF(fresh)} color={th.mute} style={{ alignSelf: 'center' }} /> : null}
-      {done ? <T v="label" c={th.deep} accessibilityLiveRegion="polite">{done}</T> : null}
+      {editing ? <LinkBtn title="Cancel" onPress={() => setF(f.draft || null)} color={th.mute} style={{ alignSelf: 'center' }} /> : null}
+      {done ? <Notice c={th.deep}>{done}</Notice> : null}
       {open.length && !editing ? <T v="label" style={{ paddingTop: 8 }}>On your list · tap to change</T> : null}
       {editing ? null : open.map((k) => (
         <View key={k.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
@@ -124,16 +122,23 @@ function Forget({ text, setText, flash, done }) {
   );
 }
 
-// drafts: text started here but not saved yet, { thought, grateful, forget }. Kept until it is saved or
+// drafts: what was started here but not saved yet, { thought, grateful, forget (the whole form, or null) }. Kept until it is saved or
 // the app closes, so leaving the sheet never loses it.
-export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
+// backRef: where App finds this sheet's own Back, for Android's back button.
+export default function QuickAdd({ start = null, onClose, drafts, setDrafts, backRef }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { set, days, updateDay } = useStore();
   const { setTab, setJournalDay } = useNav();
   const [mode, setMode] = useState(start); // null | 'forget' | 'thought' | 'grateful' | 'habits'
-  const text = drafts[mode] || '';
+  const text = mode === 'thought' || mode === 'grateful' ? drafts[mode] || '' : '';
+  const form = drafts.forget || freshForget();
+  // Changing one that's already on the list: Back leaves it as it was.
+  const setForm = (x) => setDrafts((d) => ({ ...d, forget: typeof x === 'function' ? x(d.forget || freshForget()) : x }));
+  // Closing with an emptied item open leaves that item alone; the next thing typed is a new one.
+  const close = () => { if (form.id && !form.t.trim()) setForm(form.draft || null); onClose(); };
+  const back = () => { if (mode === 'forget' && form.id) setForm(form.draft || null); else setMode(null); };
   const setText = (v) => setDrafts((d) => ({ ...d, [mode]: v }));
   const [done, setDone] = useState('');
   const [kb, setKb] = useState(0);
@@ -142,15 +147,23 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
   const water = tracker(set, 'water');
   const waterOn = water && water.on !== false;
 
-  // Keep the sheet above the keyboard on iPhone (Android resizes the window itself).
+  // Keep the sheet above the keyboard. (Android draws the app behind it, like iPhone.)
   useEffect(() => {
-    if (Platform.OS !== 'ios') return undefined;
-    const a = Keyboard.addListener('keyboardWillShow', (e) => setKb(e.endCoordinates.height));
-    const b = Keyboard.addListener('keyboardWillHide', () => setKb(0));
+    if (Platform.OS === 'web') return undefined;
+    const ios = Platform.OS === 'ios';
+    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setKb(e.endCoordinates.height + (ios ? 0 : insets.bottom)));
+    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(0));
     return () => { a.remove(); b.remove(); };
-  }, []);
+  }, [insets.bottom]);
+  useEffect(() => {
+    if (backRef) backRef.current = mode && !(mode === start && !form.id) ? back : close;
+    return () => { if (backRef) backRef.current = null; };
+  });
 
-  const flash = (msg) => { setDone(msg); setTimeout(() => setDone(''), 2500); };
+  const flashT = useRef(null);
+  const [wrote, setWrote] = useState(false); // the way to the journal stays until the sheet closes
+  useEffect(() => () => clearTimeout(flashT.current), []);
+  const flash = (msg) => { setDone(msg); clearTimeout(flashT.current); flashT.current = setTimeout(() => setDone(''), 2500); };
   const saveText = () => {
     const v = text.trim();
     if (!v) return;
@@ -158,6 +171,7 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
     else updateDay(t, (d) => { d.gr = appendText(d.gr, v); });
     flash(mode === 'thought' ? 'Saved to today’s journal.' : 'Saved to today’s gratitude.');
     setText('');
+    setWrote(true);
     setMode(null);
     Keyboard.dismiss();
   };
@@ -165,7 +179,7 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
   const header = (title) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <Text accessibilityRole="header" style={{ fontFamily: F.serif, fontSize: 26, color: th.ink }}>{title}</Text>
-      <Pressable onPress={mode ? () => setMode(null) : onClose} accessibilityRole="button" hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
+      <Pressable onPress={mode ? back : close} accessibilityRole="button" hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
         <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>{mode ? 'Back' : 'Close'}</Text>
       </Pressable>
     </View>
@@ -189,7 +203,7 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
     body = (
       <>
         {header('Don’t forget')}
-        <Forget text={text} setText={setText} flash={flash} done={done} />
+        <Forget f={form} setF={setForm} flash={flash} done={done} />
       </>
     );
   } else if (mode === 'habits') {
@@ -214,7 +228,7 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
     body = (
       <>
         {header('Add')}
-        <Row icon="forget" title="Don’t forget" sub={(drafts.forget || '').trim() ? 'Started, not added yet' : 'Something to do, or to take every day'} onPress={() => setMode('forget')} />
+        <Row icon="forget" title="Don’t forget" sub={drafts.forget && drafts.forget.t.trim() ? 'Started, not added yet' : 'Something to do, or to take every day'} onPress={() => setMode('forget')} />
         <Row icon="thought" title="A thought" sub={(drafts.thought || '').trim() ? 'Started, not saved yet' : 'Goes to today’s journal'} onPress={() => setMode('thought')} />
         <Row icon="grateful" title="Something I’m grateful for" sub={(drafts.grateful || '').trim() ? 'Started, not saved yet' : 'Goes to today’s gratitude'} onPress={() => setMode('grateful')} />
         {set.habits.length ? <Row icon="habit" title="Tick a habit" sub={`${ticked} of ${set.habits.length} done today`} onPress={() => setMode('habits')} /> : null}
@@ -222,8 +236,8 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
           <Row icon="water" title="A glass of water" sub={`${thousands(log.tr.water || 0)} of ${water.goal} today`} label={`Add a glass of water, ${log.tr.water || 0} of ${water.goal} today`}
             onPress={() => { updateDay(t, (d) => { d.tr.water = Math.min(water.max || 40, (d.tr.water || 0) + 1); }); flash('One more glass.'); }} />
         ) : null}
-        {done ? <T v="label" c={th.deep} accessibilityLiveRegion="polite">{done}</T> : null}
-        {done.startsWith('Saved') ? (
+        {done ? <Notice c={th.deep}>{done}</Notice> : null}
+        {wrote ? (
           <Pressable onPress={() => { onClose(); setJournalDay(t); setTab('Journal'); }} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
             <Text style={{ fontFamily: F.sansMed, fontSize: 14, color: th.deep }}>Open the journal →</Text>
           </Pressable>
@@ -233,7 +247,7 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts }) {
   }
 
   // A tap outside closes the sheet, but never while something is being written.
-  const outside = () => (text.trim() ? Keyboard.dismiss() : onClose());
+  const outside = () => (text.trim() || (mode === 'forget' && form.t.trim()) ? Keyboard.dismiss() : close());
 
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: th.dark ? 'rgba(0,0,0,0.55)' : 'rgba(45,36,32,0.28)', justifyContent: 'flex-end' }}>

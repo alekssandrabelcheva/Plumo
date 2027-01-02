@@ -21,7 +21,7 @@ function HabitWeek({ dates, counted }) { // counted: habit id -> days that count
   const header = (
     <Row style={{ justifyContent: 'space-between' }} gap={0} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {dates.map((d, i) => (
-        <View key={d} style={{ width: 40, alignItems: 'center' }}>
+        <View key={d} style={{ flex: 1, maxWidth: 48, alignItems: 'center' }}>
           <Text style={{ fontFamily: d === t ? F.sansMed : F.sans, fontSize: 11, color: d === t ? th.ink : th.mute }}>{DAY_LETTER[i]}</Text>
           <Text style={{ fontFamily: d === t ? F.sansMed : F.sans, fontSize: 11, color: d === t ? th.ink : th.mute }}>{parse(d).getDate()}</Text>
         </View>
@@ -36,7 +36,7 @@ function HabitWeek({ dates, counted }) { // counted: habit id -> days that count
     return (
       <View key={h.id} style={{ gap: 4 }}>
         <Row>
-          <T style={{ flex: 1 }} numberOfLines={1}>{h.name}</T>
+          <T style={{ flex: 1 }}>{h.name}</T>
           <T v="small">{m ? `${n} of ${m} ${m === 1 ? 'day' : 'days'}` : 'No days yet'}{run > 1 ? ` · ${run} days in a row` : ''}</T>
         </Row>
         <Row style={{ justifyContent: 'space-between' }} gap={0}>
@@ -56,7 +56,7 @@ function HabitWeek({ dates, counted }) { // counted: habit id -> days that count
                     else x.h[h.id] = true;
                   })
                 }
-                style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center', opacity: future ? 0.3 : 1 }}
+                style={{ flex: 1, maxWidth: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: future ? 0.3 : 1 }}
               >
                 <View
                   style={{
@@ -65,7 +65,7 @@ function HabitWeek({ dates, counted }) { // counted: habit id -> days that count
                     borderRadius: 11,
                     backgroundColor: on ? col : 'transparent',
                     borderWidth: on ? 0 : 1,
-                    borderColor: d === t ? th.ink : th.line,
+                    borderColor: d === t ? th.ink : th.edge,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
@@ -92,7 +92,8 @@ function AreaChart({ set, logs }) {
   const y = (v) => padT + ((h - padT - padB) * (5 - v)) / 4;
   if (!logs.some((l) => Object.keys(l.ar).length)) return <T v="empty">Rate your life areas on Today to see them here.</T>;
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ gap: 10 }}>
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ gap: 10 }} accessible accessibilityRole="image"
+      accessibilityLabel={`Life areas, average this week: ${set.areas.map((a) => { const v = logs.map((l) => l.ar[a.id]).filter(Boolean); return `${a.name} ${v.length ? Math.round((v.reduce((p, q) => p + q, 0) / v.length) * 10) / 10 : 'not rated'}`; }).join(', ')}`}>
       {w > 0 ? (
         <Svg width={w} height={h}>
           {[1, 3, 5].map((v) => (
@@ -170,8 +171,8 @@ function Checkin({ mon }) {
               const on = c.mood === i + 1;
               return (
                 <Pressable key={m} onPress={() => edit('mood', on ? 0 : i + 1)} accessibilityRole="radio" accessibilityState={{ selected: on }}
-                  style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: on ? th.fill : th.line, backgroundColor: on ? th.fill : 'transparent' }}>
-                  <Text numberOfLines={1} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? th.onRose : th.mute }}>{m}</Text>
+                  style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: on ? th.fill : th.edge, backgroundColor: on ? th.fill : 'transparent' }}>
+                  <Text maxFontSizeMultiplier={1.15} numberOfLines={1} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? th.onRose : th.mute }}>{m}</Text>
                 </Pressable>
               );
             })}
@@ -278,7 +279,8 @@ export default function Week() {
               <T v="h3">Energy</T>
               <T v="small">{ens.length ? `Average ${Math.round(avg * 10) / 10} of 10` : ''}</T>
             </Row>
-            <Bars values={logs.map((l) => (l.en || 0) / 10)} labels={DAY_SHORT.map((d) => d[0])} highlight={dates.indexOf(today())} height={60} />
+            <Bars values={logs.map((l) => (l.en || 0) / 10)} labels={DAY_SHORT.map((d) => d[0])} highlight={dates.indexOf(today())} height={60}
+              summary={`Energy: ${logs.map((l, i) => `${DAY_SHORT[i]} ${l.en || 'not set'}`).join(', ')}`} />
           </Card>
 
           {set.areasOn !== false && set.areas.length && (set.today.areas || logs.some((l) => Object.keys(l.ar).length)) ? (
