@@ -6,7 +6,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNav, useStore } from './store';
-import { getDay, today } from './utils';
+import { getDay, monday, today, weekDates } from './utils';
 import { cleanReminders, latestOnly, planReminders } from './reminderPlan';
 
 let N = null;
@@ -99,8 +99,8 @@ export function RemindersProvider({ children }) {
   // A reminder switched on or off, or moved: straight away.
   useEffect(() => { planNow.current(); }, [settings]);
 
-  // Today's evening words and "already done" follow what's ticked, so re-plan shortly after changes.
-  const todayLog = JSON.stringify(getDay(days, day));
+  // Today's evening words and "already done" follow what's ticked today and this week, so re-plan shortly after changes.
+  const todayLog = JSON.stringify(weekDates(monday(day)).map((d) => (d === day ? getDay(days, d) : getDay(days, d).h)));
   useEffect(() => {
     if (!settings) return;
     clearTimeout(timer.current);

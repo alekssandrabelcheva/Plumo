@@ -69,11 +69,12 @@ run('days', async () => {
     for (const h of habits) if (rnd() < 0.7) await tick(t, h);
     if (rnd() < 0.4) { await p.getByRole('tab', { name: 'Journal' }).click(); day(t).jr = `Note for ${t}`; await typeIn(p, p.getByPlaceholder('Write freely. Only you can read this.'), day(t).jr); await p.getByRole('tab', { name: 'Today' }).click(); }
     await p.waitForTimeout(100);
-    // Streak, or the nudge about recent empty days.
+    // The last seven days, or the nudge about recent empty days.
     const gap = [1, 2, 3].some((i) => plus(t, -i) >= Object.keys(model).filter(on).sort()[0] && !on(plus(t, -i)));
     if (!gap) {
-      let s = 0; let k = on(t) ? t : plus(t, -1); while (on(k)) { s += 1; k = plus(k, -1); }
-      if (s) check(await has(p, `${s} ${s === 1 ? 'day' : 'days'} in a row`), `${t}: streak should be ${s}`);
+      const end = on(t) ? t : plus(t, -1); const from = Object.keys(model).filter(on).sort()[0];
+      const last = [0, 1, 2, 3, 4, 5, 6].map((i) => plus(end, -i)).filter((k) => from && k >= from); const s = last.filter(on).length;
+      check((await has(p, `Something logged on ${s} of the last ${last.length} days`)) === (s > 1 && s * 2 >= last.length), `${t}: logged on ${s} of ${last.length}`);
     } else check((await p.getByText(/(is|are) empty · Fill/).count()) > 0, `${t}: says which days are empty`);
     // The week, this one and the last one.
     await p.getByRole('tab', { name: 'Week' }).click(); const mon = plus(t, -dow(t));

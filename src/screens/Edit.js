@@ -7,7 +7,9 @@ import { FREE, freeCount, freeWord } from '../config';
 import { HABIT_IDEAS } from '../suggestions';
 import { AreasEditor, Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, Notice, Row, SwitchRow, T, useOneTap } from '../components';
 import { SheetPage, useDraft } from '../sheet';
-import { dropExamples, MAX_AREAS, newGoalDue, nextAreaColor, nid, ownGoals, readNumber, thousands, today } from '../utils';
+import { clamp, DAY_LETTER, DAY_SHORT, dropExamples, MAX_AREAS, MAX_TIMES, newGoalDue, nextAreaColor, nid, ownGoals, readNumber, ruleOn, ruleText, setRule, thousands, today } from '../utils';
+
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 // Small colour dots to pick a life area; the chosen one gets a ring, tap it again for none.
 function AreaDots({ set, value, onChange }) {
@@ -29,6 +31,72 @@ function AreaDots({ set, value, onChange }) {
       })}
       <T v="small" style={{ marginLeft: 4, flexShrink: 1, minWidth: 60 }} numberOfLines={1}>{cur ? cur.name : 'No area'}</T>
     </Row>
+  );
+}
+
+// When a habit is planned: every day, some days or times a week, and a pause. Closed, it's one quiet line.
+function HabitPlan({ set, h, open, onToggle, onRule, onArea }) {
+  const th = useTheme();
+  const rule = ruleOn(h, today());
+  const area = set.areasOn && set.areas.find((a) => a.id === h.area);
+  const name = h.name.trim() || 'this habit';
+  const step = (by, label) => (
+    <Pressable onPress={() => onRule({ n: clamp(rule.n + by, 1, MAX_TIMES) })} disabled={by < 0 ? rule.n <= 1 : rule.n >= MAX_TIMES} accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ disabled: by < 0 ? rule.n <= 1 : rule.n >= MAX_TIMES }} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ fontFamily: F.sans, fontSize: 22, color: (by < 0 ? rule.n <= 1 : rule.n >= MAX_TIMES) ? th.line : th.deep }}>{by < 0 ? '−' : '+'}</Text>
+    </Pressable>
+  );
+  return (
+    <View>
+      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${ruleText(rule)}${area ? `, ${area.name}` : ''}. Change when ${name} is planned`}
+        style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <Row gap={8} style={{ flex: 1 }}>
+          {area ? <Dot color={areaColor(area.c, th)} size={8} /> : null}
+          <T v="small" style={{ flexShrink: 1 }}>{ruleText(rule)}{area ? ` · ${area.name || 'Untitled'}` : ''}</T>
+        </Row>
+        <Text style={{ fontFamily: F.sans, fontSize: 18, color: th.mute }}>{open ? '−' : '+'}</Text>
+      </Pressable>
+      {open ? (
+        <View style={{ gap: 8, paddingBottom: 8 }}>
+          {rule.off ? (
+            <T v="small">Paused. It’s off your Today page and the days in between don’t count. Your history stays.</T>
+          ) : (
+            <>
+              <Row gap={8} style={{ flexWrap: 'wrap' }}>
+                {[['every', 'Every day'], ['days', 'Some days'], ['times', 'Times a week']].map(([kind, label]) => (
+                  <Chip key={kind} label={label} active={rule.kind === kind} onPress={() => onRule({ kind })} />
+                ))}
+              </Row>
+              {rule.kind === 'days' ? (
+                <Row gap={0} style={{ justifyContent: 'space-between' }}>
+                  {DAY_LETTER.map((l, i) => {
+                    const on = rule.days.includes(i);
+                    return (
+                      <Pressable key={DAY_SHORT[i]} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={DAY_NAMES[i]}
+                        onPress={() => { const next = on ? rule.days.filter((x) => x !== i) : [...rule.days, i].sort(); if (next.length) onRule({ days: next }); }}
+                        style={{ flex: 1, maxWidth: 48, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                        <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: on ? th.fill : th.edge, backgroundColor: on ? th.fill : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.sansMed, fontSize: 13, color: on ? th.onRose : th.mute }}>{l}</Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </Row>
+              ) : null}
+              {rule.kind === 'times' ? (
+                <Row gap={4}>
+                  {step(-1, 'Fewer times')}
+                  <T accessibilityLiveRegion="polite">{ruleText(rule)}</T>
+                  {step(1, 'More times')}
+                </Row>
+              ) : null}
+            </>
+          )}
+          <AreaDots set={set} value={h.area} onChange={onArea} />
+          <LinkBtn title={rule.off ? 'Start again' : 'Pause'} label={`${rule.off ? 'Start again' : 'Pause'}: ${name}`} onPress={() => onRule({ off: !rule.off })} style={{ alignSelf: 'flex-start' }} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -61,6 +129,7 @@ export default function Edit() {
   const s = d.draft;
   const { premium } = useBilling();
   const { open, setTab, setWelcomeAgain } = useNav();
+  const [openHabit, setOpenHabit] = useState(null);
   const [hName, setHName] = useState('');
   const [hArea, setHArea] = useState('');
   const [gTitle, setGTitle] = useState('');
@@ -166,7 +235,8 @@ export default function Edit() {
               <Input style={{ flex: 1, minWidth: 0, borderBottomWidth: 0 }} value={h.name} placeholder="Habit name" accessibilityLabel="Habit name" onChangeText={(v) => editIn('habits', h.id, (x) => (x.name = v))} />
               <RemoveBtn compact label="×" name={h.name} onPress={() => d.drop(`“${h.name || 'Habit'}” will be removed`, (x) => { x.habits = x.habits.filter((q) => q.id !== h.id); })} />
             </Row>
-            <AreaDots set={s} value={h.area} onChange={(a) => editIn('habits', h.id, (x) => (x.area = a))} />
+            <HabitPlan set={s} h={h} open={openHabit === h.id} onToggle={() => setOpenHabit(openHabit === h.id ? null : h.id)}
+              onRule={(change) => editIn('habits', h.id, (x) => setRule(x, change))} onArea={(a) => editIn('habits', h.id, (x) => (x.area = a))} />
           </View>
         ))}
         {habitsFull ? (

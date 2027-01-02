@@ -30,7 +30,7 @@ run('logging', async () => {
 
   await seed(p, { set: set(), days: days() });
   await p.getByText('Today · Wednesday, 17 Mar', { exact: true }).waitFor();
-  assert(await p.getByText('44 days in a row', { exact: true }).isVisible(), 'streak line when nothing is empty');
+  assert(await p.getByText('Something logged on 7 of the last 7 days', { exact: true }).isVisible(), 'streak line when nothing is empty');
 
   // 14. Steps: type 7342.
   await val('Steps', '0');
@@ -138,8 +138,8 @@ run('logging', async () => {
   // 20. Week fixes (Wednesday, today unticked).
   await p.getByRole('tab', { name: 'Week', exact: true }).first().click(); await p.getByText('15 – 21 Mar 2027').waitFor();
   assert(await p.getByText('2 of 6 ticks so far', { exact: false }).isVisible(), 'ring counts Mon and Tue only');
-  assert(await p.getByText('2 of 2 days · 44 days in a row', { exact: true }).isVisible(), 'Walk: n of counted days + streak on this week');
-  assert(await p.getByText('0 of 2 days', { exact: true }).first().isVisible());
+  assert(await p.getByText('2 of 2 planned days', { exact: true }).isVisible(), 'Walk: n of counted days');
+  assert(await p.getByText('0 of 2 planned days', { exact: true }).first().isVisible());
   // Day header row keeps letters and dates after ticking.
   await p.getByRole('checkbox', { name: 'Read, Monday, 15 Mar' }).click(); await p.waitForTimeout(200);
   const head = await p.evaluate(() => document.body.innerText.match(/M\n15\nT\n16\nW\n17\nT\n18\nF\n19\nS\n20\nS\n21/) != null);
@@ -147,8 +147,8 @@ run('logging', async () => {
   await p.getByRole('checkbox', { name: 'Read, Wednesday, 17 Mar' }).click(); await p.waitForTimeout(200);
   assert(await p.getByText(/^4 of 9 ticks so far/).isVisible(), 'ticking today counts today');
   await p.getByRole('button', { name: 'Previous week' }).click(); await p.getByText('8 – 14 Mar 2027').waitFor();
-  assert.equal(await p.getByText(/in a row/).count(), 0, 'no streak on other weeks');
-  assert(await p.getByText('7 of 7 days', { exact: true }).isVisible());
+  assert.equal(await p.getByText(/in a row/).count(), 0, 'no days in a row');
+  assert(await p.getByText('7 of 7 planned days', { exact: true }).isVisible());
   assert(await p.getByText(/^7 of 21 ticks( ·|$)/).isVisible(), 'past week: no "so far"');
   await p.getByText('How was the week of 8 Mar?', { exact: true }).scrollIntoViewIfNeeded();
   assert(await p.getByText('Back to this week', { exact: true }).isVisible());
@@ -176,7 +176,7 @@ run('logging', async () => {
     return p.evaluate(() => (document.body.innerText.match(/^.* (is|are) empty · Fill (it|them) in →$/m) || [null])[0]);
   };
   assert.equal(await line(['2027-03-16']), 'Yesterday is empty · Fill it in →');
-  assert.equal(await p.getByText(/in a row/).count(), 0, 'the line replaces the streak line');
+  assert.equal(await p.getByText(/Something logged on/).count(), 0, 'the line replaces the other one');
   assert.equal(await line(['2027-03-14']), 'Sunday is empty · Fill it in →');
   assert.equal(await line(['2027-03-12', '2027-03-14']), 'Friday and Sunday are empty · Fill them in →');
   assert.equal(await line(['2027-03-10', '2027-03-11', '2027-03-13', '2027-03-15']), null, 'after a longer gap nothing nags');

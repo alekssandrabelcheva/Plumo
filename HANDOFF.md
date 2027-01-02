@@ -254,3 +254,20 @@ Six reviewers went through the app (data safety, logic, daily use, design and ac
 - Tests: `tests/e2e/safety.js`, `tests/e2e/corners.js`, more in `merge.test.mjs`, `utils.test.mjs`, `coachServer.test.mjs`.
 - Not checked: Android (the + sheet above its keyboard is new there), VoiceOver on a real phone, real payments, two real phones, a real OpenAI key.
 - Known limit: a phone that updates from before today only after another phone restored a file brings its old days back once.
+- Installed on the owner's iPhone over the earlier version (2 January 2027): the owner confirmed it opens and everything works, planner kept. The test build stops opening on 8 January at about 18:11.
+
+## Flexible habits and Pause (2 January 2027)
+Chosen by the owner from a mockup.
+- **Edit:** under each habit, one line ("3 times a week · Health & wellness") opens Every day / Some days / Times a week (1 to 6),
+  the life area and Pause. The area dots moved in there, so the page is shorter.
+- **Saved as** `habit.plan`: `{ 'YYYY-MM-DD': { kind, days, n, off } }`, one rule per day it changed (`ruleOn`, `setRule`, `cleanPlan` in
+  `src/utils.js`). No plan means every day, so older data needs nothing. Free for everyone; a paused habit still counts towards the free three.
+- **Counting** is in one place, `habitWeek()`: another day makes up for a missed one, pauses are never missed, "times a week" is only missed
+  when too few days are left, and a habit changed during the week is judged kindly for that week. Earlier weeks keep their old rule.
+- **Today, the + sheet, the day panel in Year and reminders** use `habitsFor()`. "3 times a week" leaves Today the day after the third.
+- **Week:** days off are small dots that can still be ticked.
+- **"Days in a row" is gone** from Today, Week and the one-habit year. Today says "Something logged on 5 of the last 7 days", and only when it's
+  at least half. The year review still shows the longest run, as a look back.
+- Coaches get each habit's rule with its ticks ("Run: 2 (3 times a week)").
+- The marketing page's line about streaks was changed in the file, not published. Its screenshots still show the old wording.
+- Tests: `tests/e2e/plan.js`, and new checks in the utils, merge and connected tests.

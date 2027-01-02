@@ -42,7 +42,8 @@ run('areas', async () => {
   // Edit: rename, remove (draft + footer undo), add own, ideas, max 8.
   await p.getByRole('button', { name: EDIT }).click(); await p.getByText('Edit your plan', { exact: true }).waitFor();
   assert(await has(p, '6 of 8'));
-  assert.equal(await p.getByRole('radio', { name: 'Life area Garden' }).count(), 2, 'area dots for each habit');
+  await p.getByRole('button', { name: /Change when Deep work block is planned/ }).click();
+  assert.equal(await p.getByRole('radio', { name: 'Life area Garden' }).count(), 1, 'area dots for the open habit');
   await typeIn(p, p.getByLabel('Life area name').nth(1), 'Health', { clear: true });
   await p.getByLabel('Remove Work').click(); await p.getByText('“Work” will be removed').waitFor();
   await p.getByRole('button', { name: 'Undo', exact: true }).click(); assert.equal((await areaNames())[0], 'Work');

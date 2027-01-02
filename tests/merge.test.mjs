@@ -55,6 +55,14 @@ ok('a day not changed here takes the backup’s, whatever the clocks say', () =>
   const r = mergeSnaps(B(S({}, 1, { [d]: { jr: 'old' } }, { [d]: 99 }), { days: {} }), S({}, 1, { [d]: { jr: 'new' } }, { [d]: 6 }));
   assert.equal(r.merged.days[d].jr, 'new'); assert.equal(r.toRemote, false);
 });
+ok('one phone pauses a habit, the other changes its days: both count', () => {
+  const rule = (x) => ({ kind: 'every', days: [0, 2, 4], n: 3, off: false, ...x }); const H = (plan) => ({ habits: [{ id: 'a', name: 'Run', plan }] });
+  const was = H({ '2027-01-01': rule() });
+  const r = merge3(was, H({ '2027-01-01': rule(), '2027-01-09': rule({ off: true }) }), H({ '2027-01-01': rule(), '2027-01-07': rule({ kind: 'times' }) }), true);
+  assert.deepEqual(Object.keys(r.habits[0].plan).sort(), ['2027-01-01', '2027-01-07', '2027-01-09']);
+  const same = merge3(was, H({ '2027-01-01': rule({ off: true }) }), H({ '2027-01-01': rule({ kind: 'days', days: [1] }) }), true).habits[0].plan['2027-01-01'];
+  assert.deepEqual(same, rule({ kind: 'days', days: [1], off: true }));
+});
 ok('the plan: habits, check-ins and removals from both phones', () => {
   const was = { word: 'Calm', habits: [{ id: 'a', name: 'Walk' }, { id: 'b', name: 'Read' }], checkins: {} };
   const phone = { word: 'Brave', habits: [{ id: 'a', name: 'Walk' }, { id: 'c', name: 'Swim' }], checkins: {} }; // b removed, c added

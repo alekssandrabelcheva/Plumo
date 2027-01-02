@@ -187,7 +187,7 @@ run('year', async () => {
     assert(await p.getByRole('button', { name: `Colour by: ${opt}` }).isVisible());
     lg = await legend(labels);
     const s = await summary();
-    if (opt === 'Walk') assert.match(s, /^Walk: \d+ days so far · longest run \d+ days?\.$/);
+    if (opt === 'Walk') assert.match(s, /^Walk: \d+ days so far\.$/);
     if (opt === 'Energy') assert.match(s, /^Average energy \d+(\.\d)? of 10, logged on \d+ days\.$/);
     if (opt === 'Steps') assert.match(s, /^Steps goal met on \d+ days · [\d,]+ steps this year\.$/);
     if (opt === 'Water') assert.match(s, /^Water goal met on \d+ days · [\d,.]+ L of water this year\.$/);
@@ -258,7 +258,7 @@ run('year', async () => {
   assert.equal(await w14jun.getAttribute('aria-disabled'), 'true', 'future weeks disabled');
   assert.equal(await p.getByRole('button', { name: /^Week of 8 Feb: 0 of 21 habit ticks$/ }).count(), 1);
   await legend(['None', 'Some', 'Most', 'All']);
-  await colourBy('Walk'); await legend(['0 days', '1–2', '3–5', '6–7']);
+  await colourBy('Walk'); await legend(['None', 'Some', 'Most', 'All']);
   await colourBy('Steps'); await legend(['No days', 'Some days', 'Most days', 'Every day']);
   await colourBy('All habits');
   await p.getByRole('button', { name: /^Week of 8 Feb:/ }).click();

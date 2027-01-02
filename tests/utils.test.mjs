@@ -29,8 +29,9 @@ const t = U.today(); const mon = U.monday(t);
 const set = U.migrate(null);
 const days = {};
 for (let i = 0; i < 10; i++) { const dd = U.addDays(t, -i); days[dd] = { h: { h1: true, h2: i % 2 === 0 }, tr: { water: 6, reading: 25 }, en: 7 }; }
-assert.equal(U.streak(days, 'h1'), 10); ok('habit streak');
-assert.equal(U.activityStreak(days), 10); ok('activity streak');
+assert.deepEqual(U.lastDays(days), { n: 7, of: 7 }); assert.deepEqual(U.lastDays({}), { n: 0, of: 0 });
+{ const some = { '2027-03-01': { en: 3 }, '2027-03-03': { en: 3 } };
+  assert.deepEqual(U.lastDays(some, '2027-03-04'), { n: 2, of: 3 }); assert.deepEqual(U.lastDays(some, '2027-03-12'), { n: 0, of: 7 }); } ok('days logged, of the last seven');
 const ws = U.weekStats(set, days, mon);
 assert.equal(ws.total, set.habits.length * U.weekDates(mon).filter((x) => x <= t).length); ok('weekStats total counts elapsed days only');
 const md = U.weekMedals(set, days, mon);
@@ -124,12 +125,77 @@ assert(!/\d{4}$/.test(U.fmtDay(`${ty}-03-02`))); assert(U.fmtDay(`${ty - 1}-03-0
   w.habits = w.habits.slice(0, 2);
   const log = { '2026-03-02': { h: { a: true } }, '2026-03-04': { h: { b: true } }, '2026-03-12': { h: { a: true } } };
   const before = U.weekStats(w, log, '2026-03-02');
-  assert.deepEqual([before.done, before.total, before.of], [2, 8, { a: 7, b: 1 }]); // the ticked day counts
-  assert.deepEqual(U.weekStats(w, log, '2026-03-09').of, { a: 7, b: 5 });
+  const of = (ws) => Object.fromEntries(Object.entries(ws.habits).map(([k, v]) => [k, v.of]));
+  assert.deepEqual([before.done, before.total, of(before)], [2, 8, { a: 7, b: 1 }]); // the ticked day counts
+  assert.deepEqual(of(U.weekStats(w, log, '2026-03-09')), { a: 7, b: 5 });
   const y = U.yearModel(w, { '2026-03-02': { h: { a: true } } }, 2026, { kind: 'habits' });
   assert.equal(y.cells['2026-03-02'].v, 1); assert.equal(y.cells['2026-03-11'].v, 0);
 }
 ok('a habit counts from the day it was added');
+
+// When a habit is planned: some days, times a week, paused. Weeks are in 2026, long over; W is a Monday.
+{
+  const W = '2026-03-02'; const D = (i) => U.addDays(W, i);
+  const H = (plan, x = {}) => U.migrate({ word: 'x', habits: [{ id: 'a', name: 'A', plan, ...x }] }).habits[0];
+  const wk = (h, ticks, t = D(20), mon = W) => {
+    const days = Object.fromEntries(ticks.map((i) => [D(i), { h: { a: true } }]));
+    return U.habitWeek(h, days, mon, { counts: (d) => d < t || (d === t && !!days[d]), t });
+  };
+  const nums = (w) => [w.done, w.of];
+  const MWF = { [D(-7)]: { kind: 'days', days: [4, 0, 2, 2, 9], n: 99 } };
+  const three = { [D(-7)]: { kind: 'times', n: 3 } };
+
+  // Saved data
+  assert.deepEqual(H(MWF).plan[D(-7)], { kind: 'days', days: [0, 2, 4], n: 6, off: false });
+  assert(!('plan' in H(undefined)) && !('plan' in H({ bad: {}, '2026-02-30': {} })) && !('plan' in H([])));
+  assert.deepEqual(H({ [W]: { kind: 'hourly', days: [], off: 1 } }).plan[W], { kind: 'every', days: [0, 2, 4], n: 3, off: true });
+  ok('habit plans are cleaned; habits saved before have none, which means every day');
+
+  // Changing it
+  const h = H(undefined);
+  U.setRule(h, { kind: 'days', days: [1] }, W); assert.equal(U.ruleOn(h, D(-1)).kind, 'every'); assert.equal(U.ruleOn(h, D(9)).kind, 'days');
+  U.setRule(h, { kind: 'every' }, W); assert(!('plan' in h), 'changed back: nothing left behind');
+  U.setRule(h, { kind: 'times', n: 2 }, W); U.setRule(h, { off: true }, D(8)); U.setRule(h, { off: false }, D(10));
+  assert.deepEqual([D(-1), D(0), D(8), D(9), D(10)].map((d) => U.ruleText(U.ruleOn(h, d))), ['Every day', 'Twice a week', 'Paused', 'Paused', 'Twice a week']);
+  U.setRule(h, { off: true }, D(12)); U.setRule(h, { off: false }, D(12)); assert.equal(Object.keys(h.plan).length, 3);
+  assert.equal(U.ruleText(U.ruleOn(H(MWF), W)), 'Mon, Wed, Fri');
+  ok('a change counts from its day on; earlier days keep their rule');
+
+  // Some days
+  assert.deepEqual(nums(wk(H(MWF), [0, 2, 4])), [3, 3]); assert.deepEqual(nums(wk(H(MWF), [0])), [1, 3]);
+  assert.deepEqual(nums(wk(H(MWF), [0, 1, 4])), [3, 3], 'Tuesday makes up for Wednesday');
+  assert.deepEqual(nums(wk(H(MWF), [0, 1, 2, 4])), [3, 3], 'an extra day is never over 100%');
+  assert.deepEqual(nums(wk(H(MWF), [0], D(1))), [1, 1], 'on Tuesday only Monday was planned');
+  // Times a week: a miss only once there aren't enough days left
+  assert.deepEqual(nums(wk(H(three), [0, 1, 5])), [3, 3]); assert.deepEqual(nums(wk(H(three), [0, 1, 2, 3, 4])), [3, 3]); assert.deepEqual(nums(wk(H(three), [3])), [1, 3]);
+  assert.deepEqual(nums(wk(H(three), [0], D(2))), [1, 1]); assert.deepEqual(nums(wk(H(three), [0], D(6))), [1, 2], 'Sunday: one day left, so one is missed');
+  assert.equal(U.habitWeekText(wk(H(three), [0, 2], D(5)), true), '2 of 3 this week'); assert.equal(U.habitWeekText(wk(H(three), [0, 2, 5], D(5)), true), '3 of 3, done for the week');
+  assert.equal(U.habitWeekText(wk(H(three), [0, 1, 2, 3], D(5)), true), '4 times this week'); assert.equal(U.habitWeekText(wk(H(MWF), [0, 2]), false), '2 of 3 planned days');
+  assert.deepEqual(nums(wk(H(three, { from: D(5) }), [5])), [1, 2], 'added on Saturday: two days to do it');
+  // Every day, changed on Saturday to three times a week: this week is judged by the new rule, last week isn't
+  const sat = H({ [D(5)]: { kind: 'times', n: 3 } });
+  assert.deepEqual(nums(wk(sat, [0, 2], D(5))), [2, 2]); assert.deepEqual(nums(wk(sat, [-7], D(5), D(-7))), [1, 7]);
+  const toMWF = H({ [D(5)]: { kind: 'days', days: [0, 2, 4] } });
+  assert.deepEqual(nums(wk(toMWF, [0, 2, 4], D(5))), [3, 3], 'Tuesday and Thursday are not missed once they are days off');
+  const toAll = H({ ...MWF, [D(5)]: { kind: 'every' } }); assert.deepEqual(nums(wk(toAll, [0, 2, 4, 5, 6])), [5, 5], 'nor were they when it becomes every day');
+  // Paused
+  const rest = H({ [D(2)]: { kind: 'every', off: true }, [D(5)]: { kind: 'every', off: false } });
+  assert.deepEqual(nums(wk(rest, [0, 1, 5, 6])), [4, 4], 'the days off are not missed'); assert.deepEqual(nums(wk(rest, [0, 1, 3, 5, 6])), [5, 5]);
+  const offRun = H({ ...three, [D(3)]: { kind: 'times', n: 3, off: true } });
+  assert.deepEqual(nums(wk(offRun, [0])), [1, 1]); assert.equal(U.habitWeekText(wk(offRun, [0], D(4)), true), 'Paused'); assert.deepEqual(nums(wk(offRun, [], D(20), D(7))), [0, 0]);
+  ok('a habit week: some days, times a week, pauses and changes half-way');
+
+  // Today's list, and the year
+  const set = U.migrate({ word: 'x', habits: [{ id: 'e', name: 'E' }, { id: 'a', name: 'A', plan: three }, { id: 'b', name: 'B', plan: MWF }] });
+  const days = { [D(0)]: { h: { e: true, a: true, b: true } }, [D(1)]: { h: { e: true, a: true } }, [D(2)]: { h: { a: true } }, [D(3)]: { h: { e: true } } };
+  const list = (i) => U.habitsFor(set, days, D(i)).map((x) => x.id).join('');
+  assert.deepEqual([0, 1, 2, 3, 4, 7].map(list), ['eab', 'ea', 'eab', 'e', 'eb', 'eab']);
+  const y = U.yearModel(set, days, 2026, { kind: 'habits' }, D(6));
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => y.cells[D(i)].lvl), [4, 4, 2, 4, 0], 'a day off for a habit is not a miss');
+  const row = (by) => U.yearWeekModel(set, days, 2026, by, D(20)).flat().find((w) => w.mon === W);
+  assert.equal(row({ kind: 'habits' }).text, '7 of 13 habit ticks'); assert.equal(row({ kind: 'habit', id: 'a' }).lvl, 4); assert.equal(row({ kind: 'habit', id: 'b' }).text, '1 of 3 planned days');
+  ok('Today shows what is planned; the year counts the same way');
+}
 
 // Don't forget
 {

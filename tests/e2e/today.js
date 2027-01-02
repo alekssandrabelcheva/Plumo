@@ -37,9 +37,9 @@ run('today', async () => {
   const top = async () => (await p.getByText('Habits', { exact: true }).boundingBox()).y + (await p.evaluate(() => [...document.querySelectorAll('div')].reduce((m, e) => Math.max(m, e.scrollTop), 0)));
   const topBefore = await top();
   await p.getByLabel('Five slow breaths').click(); await p.getByText('1 of 3', { exact: true }).waitFor();
-  await p.getByText('1 day in a row', { exact: true }).waitFor();
+  assert.equal(await p.getByText(/Something logged on/).count(), 0, 'nothing to say on the first day');
   assert.equal(await top(), topBefore, 'the first tick does not move the page');
-  console.log('✓ section order; calm mind is tick-only on Today; streak line only once there is activity ("1 day in a row")');
+  console.log('✓ section order; calm mind is tick-only on Today; no count on the first day');
 
   await p.getByLabel('The one thing that mattered today').click(); await p.keyboard.type('Long walk with Mum');
   const d = await data(p);

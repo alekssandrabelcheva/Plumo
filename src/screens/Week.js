@@ -8,11 +8,11 @@ import YearView from './Year';
 import { useBilling } from '../billing';
 import { FREE } from '../config';
 import {
-  addDays, checkinInsights, DAY_LETTER, DAY_SHORT, fmtDay, fmtShort, fmtWeek, getDay, monday, MOODS, mood, nid, parse, rate, streak,
+  addDays, checkinInsights, DAY_LETTER, DAY_SHORT, fmtDay, fmtShort, fmtWeek, getDay, habitWeekText, monday, MOODS, mood, nid, parse, plannedInWeek, rate,
   thousands, today, weekDates, weekMedals, weekStats,
 } from '../utils';
 
-function HabitWeek({ dates, counted }) { // counted: habit id -> days that count
+function HabitWeek({ dates, weeks }) { // weeks: habit id -> its week (see habitWeek)
   const th = useTheme();
   const { set, days, updateDay } = useStore();
   const t = today();
@@ -30,26 +30,24 @@ function HabitWeek({ dates, counted }) { // counted: habit id -> days that count
   );
   return [<View key="head">{header}</View>, ...set.habits.map((h) => {
     const col = areaColorOf(set, h.area, th);
-    const n = dates.filter((d) => getDay(days, d).h[h.id]).length;
-    const m = counted[h.id];
-    const run = thisWeek ? streak(days, h.id) : 0;
     return (
       <View key={h.id} style={{ gap: 4 }}>
         <Row>
           <T style={{ flex: 1 }}>{h.name}</T>
-          <T v="small">{m ? `${n} of ${m} ${m === 1 ? 'day' : 'days'}` : 'No days yet'}{run > 1 ? ` · ${run} days in a row` : ''}</T>
+          <T v="small">{habitWeekText(weeks[h.id], thisWeek)}</T>
         </Row>
         <Row style={{ justifyContent: 'space-between' }} gap={0}>
           {dates.map((d, i) => {
             const on = !!getDay(days, d).h[h.id];
             const future = d > t;
+            const off = !on && !plannedInWeek(h, d, t); // a day it isn't planned for: a dot, which can still be ticked
             return (
               <Pressable
                 key={d}
                 disabled={future}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on, disabled: future }}
-                accessibilityLabel={`${h.name}, ${fmtDay(d)}`}
+                accessibilityLabel={`${h.name}, ${fmtDay(d)}${off ? ', not planned' : ''}`}
                 onPress={() =>
                   updateDay(d, (x) => {
                     if (x.h[h.id]) delete x.h[h.id];
@@ -60,11 +58,11 @@ function HabitWeek({ dates, counted }) { // counted: habit id -> days that count
               >
                 <View
                   style={{
-                    width: 22,
-                    height: 22,
+                    width: off ? 5 : 22,
+                    height: off ? 5 : 22,
                     borderRadius: 11,
-                    backgroundColor: on ? col : 'transparent',
-                    borderWidth: on ? 0 : 1,
+                    backgroundColor: on ? col : off ? th.edge : 'transparent',
+                    borderWidth: on || off ? 0 : 1,
                     borderColor: d === t ? th.ink : th.edge,
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -263,7 +261,7 @@ export default function Week() {
 
       <Card>
         <T v="h3">Habits</T>
-        <HabitWeek dates={dates} counted={ws.of} />
+        <HabitWeek dates={dates} weeks={ws.habits} />
         <LinkBtn title="Add or edit habits →" onPress={() => open('Edit')} />
       </Card>
 

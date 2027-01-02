@@ -7,7 +7,7 @@ import { useNav, useStore } from '../store';
 import { useBilling } from '../billing';
 import { Card, DateNav, MAX_GROW, Dot, LinkBtn, Locked, ProgressBar, Row, Seg, T, Tick } from '../components';
 import {
-  active, addDays, byKey, colourOptions, DAY_LETTER, firstLoggedDay, fmtDay, fmtShort, fmtWeek, getDay, goalPace, goalStatus,
+  active, addDays, byKey, colourOptions, DAY_LETTER, firstLoggedDay, fmtDay, fmtShort, fmtWeek, getDay, goalPace, goalStatus, habitsFor,
   LEGENDS, MONTHS, parse, pct, thousands, today, tracker, WEEK_LEGENDS, yearModel, yearWeekModel,
 } from '../utils';
 
@@ -182,13 +182,14 @@ function ColourBy({ options, value, onChange, premium, openPaywall }) {
 function DayPanel({ d, set, days, first, t, onMove, onOpen, year }) {
   const th = useTheme();
   const log = getDay(days, d);
+  const habits = habitsFor(set, days, d);
   const prev = addDays(d, -1);
   const next = addDays(d, 1);
   const canPrev = prev >= first && prev.startsWith(`${year}-`);
   const canNext = next <= t && next.startsWith(`${year}-`);
   const label = d === t ? `Today · ${fmtDay(d)}` : d === addDays(t, -1) ? `Yesterday · ${fmtDay(d)}` : fmtDay(d);
   const parts = [];
-  if (set.habits.length) parts.push(`Habits ${set.habits.filter((h) => log.h[h.id]).length} of ${set.habits.length}`);
+  if (habits.length) parts.push(`Habits ${habits.filter((h) => log.h[h.id]).length} of ${habits.length}`);
   if (log.en != null) parts.push(`Energy ${log.en}`);
   set.trackers.forEach((tr) => {
     const v = log.tr[tr.id] || 0;
@@ -204,9 +205,9 @@ function DayPanel({ d, set, days, first, t, onMove, onOpen, year }) {
       ) : (
         <>
           <T v="small" c={th.ink}>{parts.join(' · ')}</T>
-          {set.habits.length ? (
+          {habits.length ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 }}>
-              {set.habits.map((h) => (
+              {habits.map((h) => (
                 <Row key={h.id} gap={6}>
                   <Tick on={!!log.h[h.id]} size={14} />
                   <T v="small">{h.name}</T>

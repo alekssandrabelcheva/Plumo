@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { Chip, ConfirmLink, DatePicker, Input, LinkBtn, Notice, T, Tick } from '../components';
-import { addDays, fmtDate, getDay, keepFor, keepSub, monthsFrom, nid, thousands, today, tracker } from '../utils';
+import { addDays, fmtDate, getDay, habitsFor, keepFor, keepSub, monthsFrom, nid, thousands, today, tracker } from '../utils';
 
 // Adds a new paragraph to existing text.
 export function appendText(prev, add) {
@@ -131,6 +131,7 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts, bac
   const { height } = useWindowDimensions();
   const { set, days, updateDay } = useStore();
   const { setTab, setJournalDay } = useNav();
+  const habits = habitsFor(set, days, today());
   const [mode, setMode] = useState(start); // null | 'forget' | 'thought' | 'grateful' | 'habits'
   const text = mode === 'thought' || mode === 'grateful' ? drafts[mode] || '' : '';
   const form = drafts.forget || freshForget();
@@ -210,7 +211,7 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts, bac
     body = (
       <>
         {header('Today’s habits')}
-        {set.habits.map((h) => {
+        {habits.map((h) => {
           const on = !!log.h[h.id];
           return (
             <Pressable key={h.id} onPress={() => updateDay(t, (d) => { if (d.h[h.id]) delete d.h[h.id]; else d.h[h.id] = true; })}
@@ -224,14 +225,14 @@ export default function QuickAdd({ start = null, onClose, drafts, setDrafts, bac
       </>
     );
   } else {
-    const ticked = set.habits.filter((h) => log.h[h.id]).length;
+    const ticked = habits.filter((h) => log.h[h.id]).length;
     body = (
       <>
         {header('Add')}
         <Row icon="forget" title="Don’t forget" sub={drafts.forget && drafts.forget.t.trim() ? 'Started, not added yet' : 'Something to do, or to take every day'} onPress={() => setMode('forget')} />
         <Row icon="thought" title="A thought" sub={(drafts.thought || '').trim() ? 'Started, not saved yet' : 'Goes to today’s journal'} onPress={() => setMode('thought')} />
         <Row icon="grateful" title="Something I’m grateful for" sub={(drafts.grateful || '').trim() ? 'Started, not saved yet' : 'Goes to today’s gratitude'} onPress={() => setMode('grateful')} />
-        {set.habits.length ? <Row icon="habit" title="Tick a habit" sub={`${ticked} of ${set.habits.length} done today`} onPress={() => setMode('habits')} /> : null}
+        {habits.length ? <Row icon="habit" title="Tick a habit" sub={`${ticked} of ${habits.length} done today`} onPress={() => setMode('habits')} /> : null}
         {waterOn ? (
           <Row icon="water" title="A glass of water" sub={`${thousands(log.tr.water || 0)} of ${water.goal} today`} label={`Add a glass of water, ${log.tr.water || 0} of ${water.goal} today`}
             onPress={() => { updateDay(t, (d) => { d.tr.water = Math.min(water.max || 40, (d.tr.water || 0) + 1); }); flash('One more glass.'); }} />

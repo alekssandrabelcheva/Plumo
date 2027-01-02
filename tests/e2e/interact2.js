@@ -50,7 +50,7 @@ run('interact2', async () => {
   assert.equal(s.set.people[0].last, k); assert.deepEqual(s.yearKeys, [`plumo.days.local-t.${k.slice(0, 4)}`]);
   assert(await p.getByText('of 6 glasses · 0.75 of 1.5 L').isVisible()); assert.equal(await p.getByLabel('Water, in glasses').inputValue(), '3');
   assert.equal(await p.getByLabel('Steps, in steps').inputValue(), '1,000');
-  assert(await p.getByText('1 day in a row').isVisible());
+  assert.equal(await p.getByText(/Something logged on|in a row/).count(), 0, 'nothing to say on the first day');
   // People: tap again to undo a mistaken tap.
   await p.getByLabel('Reached out to Mum. Tap to undo').click(); await p.getByText('Reached out', { exact: true }).waitFor();
   assert.equal((await data(p, 'local-t')).set.people[0].last, null);

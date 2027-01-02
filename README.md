@@ -58,6 +58,8 @@ phone, and the coaches need the coach server. Remote push isn't used (reminders 
 - **Apple Health / Health Connect** (Account): steps, water, exercise, sleep and mindful minutes fill in the daily
   targets. Read-only. A Health number fills in when it's higher than what's there. Coaches only see these numbers if
   the person allows it.
+- **When a habit is planned** (Edit, under each habit): every day, some days, or a number of times a week, and a pause.
+  Saved as `plan` on the habit: its rules by the day each began, so earlier weeks keep the rule they had.
 - **Edit page** (Edit at the top): add, rename and remove habits and goals, set daily targets, rename life areas,
   or run the welcome setup again.
 - **Plan year**: stored in the data as `year`. New accounts plan the current year, or next year if they sign up in December.

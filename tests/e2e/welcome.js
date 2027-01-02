@@ -60,7 +60,8 @@ run('welcome', async () => {
   await p.getByRole('button', { name: EDIT }).click();
   await p.getByText('Edit your plan', { exact: true }).waitFor();
   await typeIn(p, p.getByLabel('Habit name').nth(2), ' 🌿');
-  await p.getByRole('radio', { name: 'Life area Love & family' }).nth(1).click();
+  await p.getByRole('button', { name: /Change when Read 20 pages is planned/ }).click();
+  await p.getByRole('radio', { name: 'Life area Love & family' }).first().click();
   await p.getByText('The free plan has room for 3 habits. Remove one, or go Premium for more.').waitFor();
   await p.getByLabel('Remove Move for 30 minutes').click();
   await p.getByRole('button', { name: '+ Deep work block' }).click();

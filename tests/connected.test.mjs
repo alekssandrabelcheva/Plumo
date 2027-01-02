@@ -107,6 +107,18 @@ ok('30 days planned; past times skipped; evening quiet when today is done', () =
   assert.doesNotMatch(JSON.stringify(plan), /Stretch|Read\b/, 'no habit names on the lock screen');
   assert.equal(planReminders({ morning: { on: false }, evening: { on: false } }, set, {}, noon).length, 0);
 });
+ok('reminders and coaches follow what is planned', () => {
+  const t = today(); const wd = (new Date().getDay() + 6) % 7; const from = addDays(t, -30);
+  const H = (b) => migrate({ onboarded: true, habits: [{ id: 'a', name: 'Stretch' }, { id: 'c', name: 'Walk' }, { id: 'b', name: 'Run', plan: { [from]: b } }] });
+  const done = { [t]: { h: { a: true, c: true } } }; const half = { [t]: { h: { a: true } } };
+  const notToday = H({ kind: 'days', days: [(wd + 1) % 7] }); const paused = H({ kind: 'every', off: true });
+  assert.equal(dayDone(notToday, done, t), true); assert.equal(dayDone(paused, done, t), true);
+  assert.equal(dayDone(H({ kind: 'days', days: [wd] }), done, t), false);
+  assert.equal(reminderText('evening', paused, half, t, t).body, '1 habit still open.');
+  const none = migrate({ onboarded: true, habits: [{ id: 'b', name: 'Run', plan: { [from]: { kind: 'every', off: true } } }] });
+  assert.equal(dayDone(none, {}, t), false); assert.equal(reminderText('evening', none, {}, t, t).body, 'A minute to look back before bed.');
+  assert.match(buildContext(H({ kind: 'times', n: 3 }), {}), /- Run: 0 \(3 times a week\)/); assert.match(buildContext(paused, {}), /- Run: 0 \(paused\)/);
+});
 ok('don’t forget: in the reminders, never sent to the coaches', () => {
   const t = today();
   const set = migrate({ onboarded: true, habits: [{ id: 'a', name: 'Stretch' }], keep: [{ id: 'k1', t: 'Magnesium', every: true, from: t }, { id: 'k2', t: 'Call the dentist' }] });

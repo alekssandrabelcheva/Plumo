@@ -215,6 +215,135 @@ const arr = (v) => Array.isArray(v);
 const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
 const str = (v, d = '') => (typeof v === 'string' ? v : d);
 
+// ---------- When a habit is planned ----------
+// A habit's `plan` holds its rules by the day each one began: { '2027-01-04': { kind, days, n, off } }.
+// kind 'every': every day. 'days': the weekdays in `days` (0 = Monday). 'times': `n` times a week, any days.
+// off: paused. No plan, or a day before the first rule: every day. Past days keep the rule they had.
+export const EVERY_DAY = { kind: 'every', days: [0, 2, 4], n: 3, off: false };
+export const MAX_TIMES = 6; // seven times a week is every day
+
+function cleanPlan(p) {
+  if (!obj(p)) return {};
+  const plan = {};
+  Object.keys(p).filter((d) => isValidIso(d) && obj(p[d])).forEach((d) => {
+    const x = p[d];
+    const days = arr(x.days) ? [0, 1, 2, 3, 4, 5, 6].filter((i) => x.days.includes(i)) : [];
+    plan[d] = {
+      kind: ['every', 'days', 'times'].includes(x.kind) ? x.kind : 'every',
+      days: days.length ? days : [...EVERY_DAY.days],
+      n: Number.isInteger(x.n) ? clamp(x.n, 1, MAX_TIMES) : EVERY_DAY.n,
+      off: !!x.off,
+    };
+  });
+  return Object.keys(plan).length ? { plan } : {};
+}
+
+// The rule in force on a day.
+export function ruleOn(h, d) {
+  let at = '';
+  Object.keys(h.plan || {}).forEach((k) => { if (k <= d && k > at) at = k; });
+  return at ? h.plan[at] : EVERY_DAY;
+}
+
+const sameRule = (a, b) =>
+  a.off === b.off && a.kind === b.kind &&
+  (a.kind !== 'days' || a.days.join() === b.days.join()) && (a.kind !== 'times' || a.n === b.n);
+
+// Changes a habit's rule from today on. Going back to what it was leaves nothing behind.
+export function setRule(h, change, t = today()) {
+  const rule = { ...ruleOn(h, t), ...change };
+  const plan = Object.fromEntries(Object.entries(h.plan || {}).filter(([d]) => d < t));
+  if (!sameRule(rule, ruleOn({ plan }, t))) plan[t] = rule;
+  if (Object.keys(plan).length) h.plan = plan;
+  else delete h.plan;
+}
+
+const weekdayIndex = (d) => (parse(d).getDay() + 6) % 7; // 0 = Monday
+const timesWord = (n) => (n === 1 ? 'Once a week' : n === 2 ? 'Twice a week' : `${n} times a week`);
+
+// "Every day", "Mon, Wed, Fri", "3 times a week", "Paused".
+export function ruleText(rule) {
+  if (rule.off) return 'Paused';
+  if (rule.kind === 'times') return timesWord(rule.n);
+  if (rule.kind === 'days' && rule.days.length < 7) return rule.days.map((i) => DAY_SHORT[i]).join(', ');
+  return 'Every day';
+}
+
+// Is this weekday one the habit may be done on? (Any day, for "times a week".)
+export function plannedOn(h, d) {
+  const rule = ruleOn(h, d);
+  return !rule.off && (rule.kind !== 'days' || rule.days.includes(weekdayIndex(d)));
+}
+
+// The same, seen from its week. When a habit changed during the week, a day is only planned if both
+// the rule it had then and the one the week ended with (or has now) say so.
+export function plannedInWeek(h, d, t = today()) {
+  const end = addDays(monday(d), 6);
+  const now = ruleOn(h, end < t ? end : t);
+  return plannedOn(h, d) && (now.kind !== 'days' || now.days.includes(weekdayIndex(d)));
+}
+
+// The habits to show for a day: the planned ones, and any that were ticked anyway.
+// "3 times a week" leaves the list the day after the third.
+export function habitsFor(set, days, d) {
+  const log = getDay(days, d);
+  const earlier = weekDates(monday(d)).filter((x) => x < d);
+  return set.habits.filter((h) => {
+    if (log.h[h.id]) return true;
+    if (!plannedOn(h, d)) return false;
+    const rule = ruleOn(h, d);
+    return rule.kind !== 'times' || earlier.filter((x) => getDay(days, x).h[h.id]).length < rule.n;
+  });
+}
+
+// One habit's week.
+// done of `of`: what was done, out of what could have been by now. Doing it on another day makes up for
+// a missed one, a pause never counts as a miss, and "times a week" only counts as missed once there
+// aren't enough days left. ticks: all ticks. need: the number for "times a week", otherwise 0.
+// counts(d): does this day count at all? starts: see habitStarts.
+export function habitWeek(h, days, mon, { counts, starts, first = '', t = today() }) {
+  const dates = weekDates(mon);
+  const rule = ruleOn(h, dates[6] < t ? dates[6] : t);
+  const ticked = (d) => !!getDay(days, d).h[h.id];
+  const ticks = dates.filter((d) => d <= t && ticked(d)).length;
+  const exists = (d) => ticked(d) || (h.from ? h.from <= d : !starts || !starts[h.id] || starts[h.id] <= d);
+  const out = { done: 0, of: 0, ticks, need: 0, off: rule.off };
+  const seen = dates.filter(counts);
+
+  if (rule.kind === 'times') {
+    const open = dates.filter((d) => !ruleOn(h, d).off && (ticked(d) || !h.from || h.from <= d));
+    out.need = Math.min(rule.n, Math.max(open.length, 1));
+    const got = seen.filter(ticked).length;
+    out.done = Math.min(got, out.need);
+    const left = open.filter((d) => d > t || (d === t && !ticked(d))).length;
+    const could = Math.min(out.need, open.filter((d) => d >= first && exists(d)).length);
+    out.of = rule.off || !seen.length ? out.done : Math.max(out.done, could - left);
+    return out;
+  }
+  let missed = 0;
+  let extra = 0;
+  seen.forEach((d) => {
+    const own = ruleOn(h, d);
+    const planned = plannedInWeek(h, d, t);
+    if (!ticked(d)) { if (planned && own.kind !== 'times' && exists(d)) missed += 1; }
+    else if (rule.kind === 'days' && !planned && !own.off) extra += 1;
+    else out.done += 1;
+  });
+  out.of = out.done + missed;
+  out.done += Math.min(extra, missed);
+  return out;
+}
+
+// "4 of 6 planned days", "2 of 3 this week", "Paused".
+export function habitWeekText(w, thisWeek) {
+  if (w.off && (thisWeek || !w.of)) return 'Paused';
+  if (w.need) {
+    if (w.ticks > w.need) return `${w.ticks} times ${thisWeek ? 'this' : 'that'} week`;
+    return `${w.ticks} of ${w.need}${w.ticks === w.need ? ', done for the week' : ` ${thisWeek ? 'this' : 'that'} week`}`;
+  }
+  return w.of ? `${w.done} of ${w.of} planned ${w.of === 1 ? 'day' : 'days'}` : 'Nothing yet';
+}
+
 // Fills in anything missing so data saved by older versions still opens.
 // Extend this whenever the shape of Settings changes.
 export function migrate(input) {
@@ -275,7 +404,8 @@ export function migrate(input) {
 
   s.habits = arr(s.habits)
     // `from` (the day it was added) came later: habits saved before it have none and count from the start.
-    ? s.habits.filter(obj).map((h) => ({ id: str(h.id, nid('h')), name: str(h.name), area: fixArea(h.area), ...(isValidIso(h.from) ? { from: h.from } : {}) }))
+    // `plan` (some days, times a week, paused) came later still: without one a habit is for every day.
+    ? s.habits.filter(obj).map((h) => ({ id: str(h.id, nid('h')), name: str(h.name), area: fixArea(h.area), ...(isValidIso(h.from) ? { from: h.from } : {}), ...cleanPlan(h.plan) }))
     : d.habits;
 
   s.goals = arr(s.goals)
@@ -378,10 +508,12 @@ export function firstTick(days) {
   return Object.values(habitStarts(days)).sort()[0] || '';
 }
 
-// Does a habit count on this day? Not before it was added, unless that day was ticked anyway.
+// Does a habit count on this day? Not before it was added, or when it wasn't planned, unless that day was
+// ticked anyway. "Times a week" has no planned days, so it only counts where it was done.
 // starts (see habitStarts): habits from before `from` was saved count from their first tick in the year view.
 function habitCounts(h, d, log, starts) {
   if (log.h[h.id]) return true;
+  if (!plannedOn(h, d) || ruleOn(h, d).kind === 'times') return false;
   if (h.from) return h.from <= d;
   return !starts || !starts[h.id] || starts[h.id] <= d;
 }
@@ -398,15 +530,15 @@ export function weekStats(set, days, mon) {
   const first = firstTick(days);
   const counts = (d, i) => !!first && d >= first && (d < t || (d === t && per[i] > 0));
   const elapsed = dates.filter(counts).length;
-  const of = {}; // habit id -> days it could have been ticked
-  set.habits.forEach((h) => { of[h.id] = dates.filter((d, i) => counts(d, i) && habitCounts(h, d, getDay(days, d))).length; });
-  const total = Object.values(of).reduce((a, b) => a + b, 0);
-  const done = per.reduce((a, b, i) => (counts(dates[i], i) ? a + b : a), 0);
+  const habits = {}; // habit id -> its week (see habitWeek)
+  set.habits.forEach((h) => { habits[h.id] = habitWeek(h, days, mon, { counts: (d) => counts(d, dates.indexOf(d)), first, t }); });
+  const total = Object.values(habits).reduce((a, w) => a + w.of, 0);
+  const done = Object.values(habits).reduce((a, w) => a + w.done, 0);
   let best = -1;
   per.forEach((v, i) => {
     if (dates[i] <= t && v > 0 && (best === -1 || v > per[best])) best = i;
   });
-  return { done, total, per, best, elapsed, of };
+  return { done, total, per, best, elapsed, habits };
 }
 
 export function rate(ws) {
@@ -418,17 +550,6 @@ export function mood(p) {
   if (p >= 0.55) return 'Steady rhythm';
   if (p > 0) return 'Finding your feet';
   return 'A fresh start';
-}
-
-export function streak(days, habitId) {
-  let d = today();
-  if (!getDay(days, d).h[habitId]) d = addDays(d, -1);
-  let n = 0;
-  while (getDay(days, d).h[habitId]) {
-    n += 1;
-    d = addDays(d, -1);
-  }
-  return n;
 }
 
 export function pct(goal) {
@@ -486,16 +607,13 @@ export function monthsFrom(s, n) {
   return addDays(iso(new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last), 12)), -1);
 }
 
-// Days in a row with anything logged, counting back from today (or yesterday).
-export function activityStreak(days) {
-  let d = today();
-  if (!active(getDay(days, d))) d = addDays(d, -1);
-  let n = 0;
-  while (n < 3660 && active(getDay(days, d))) {
-    n += 1;
-    d = addDays(d, -1);
-  }
-  return n;
+// How many of the last seven days have something logged: { n, of }. Today joins once it has something;
+// days before the first one ever don't count.
+export function lastDays(days, t = today()) {
+  const end = active(getDay(days, t)) ? t : addDays(t, -1);
+  const first = firstLoggedDay(days);
+  const dates = [6, 5, 4, 3, 2, 1, 0].map((i) => addDays(end, -i)).filter((d) => first && d >= first);
+  return { n: dates.filter((d) => active(getDay(days, d))).length, of: dates.length };
 }
 
 export function tracker(set, id) {
@@ -799,7 +917,7 @@ export const LEGENDS = {
 };
 export const WEEK_LEGENDS = {
   habits: LEGENDS.habits,
-  habit: [[0, '0 days'], [2, '1–2'], [3, '3–5'], [4, '6–7']],
+  habit: LEGENDS.habits,
   energy: LEGENDS.energy,
   tracker: [[0, 'No days'], [2, 'Some days'], [3, 'Most days'], [4, 'Every day']],
   logged: [[0, 'No days'], [2, 'Some days'], [3, 'Most days'], [4, 'Every day']],
@@ -818,8 +936,6 @@ export function yearModel(set, days, year, by, t = today()) {
   let enN = 0;
   let total = 0;
   let logged = 0;
-  let run = 0;
-  let bestRun = 0;
   const tr = by.kind === 'tracker' ? tracker(set, by.id) : null;
   const len = daysInYear(year);
   for (let i = 0, d = `${year}-01-01`; i < len; i++, d = addDays(d, 1)) {
@@ -838,7 +954,6 @@ export function yearModel(set, days, year, by, t = today()) {
     } else if (v >= 1) full += 1;
     else if (v > 0) some += 1;
     if (tr) { total += log.tr[tr.id] || 0; if (log.tr[tr.id] > 0) logged += 1; }
-    if (by.kind === 'habit') { run = v ? run + 1 : 0; bestRun = Math.max(bestRun, run); }
   }
   let summary;
   const started = `${year}-01-01` <= t;
@@ -848,7 +963,7 @@ export function yearModel(set, days, year, by, t = today()) {
   else if (by.kind === 'habits') summary = `All habits done on ${full} ${full === 1 ? 'day' : 'days'}, some on ${some}.`;
   else if (by.kind === 'habit') {
     const h = set.habits.find((x) => x.id === by.id);
-    summary = `${(h && h.name) || 'This habit'}: ${full} ${full === 1 ? 'day' : 'days'} so far · longest run ${bestRun} ${bestRun === 1 ? 'day' : 'days'}.`;
+    summary = `${(h && h.name) || 'This habit'}: ${full} ${full === 1 ? 'day' : 'days'} so far.`;
   } else if (by.kind === 'energy') summary = enN ? `Average energy ${Math.round((enSum / enN) * 10) / 10} of 10, logged on ${enN} ${enN === 1 ? 'day' : 'days'}.` : 'No energy logged this year yet.';
   else if (by.kind === 'tracker' && tr) {
     summary = tr.id === 'water'
@@ -878,20 +993,17 @@ export function yearWeekModel(set, days, year, by, t = today()) {
     if (state === 'p' && cnt.length) {
       const logs = cnt.map((d) => getDay(days, d));
       if (by.kind === 'habits') {
-        let done = 0;
-        let tot = 0;
-        cnt.forEach((d, i) => {
-          const hs = set.habits.filter((h) => habitCounts(h, d, logs[i], starts));
-          tot += hs.length;
-          done += hs.filter((h) => logs[i].h[h.id]).length;
-        });
+        const ws = set.habits.map((h) => habitWeek(h, days, mon, { counts: (d) => cnt.includes(d), starts, first, t }));
+        const done = ws.reduce((a, w) => a + w.done, 0);
+        const tot = ws.reduce((a, w) => a + w.of, 0);
         const r = tot ? done / tot : 0;
         lvl = dayLevel('habits', tot ? r : null);
         text = `${done} of ${tot} habit ticks`;
       } else if (by.kind === 'habit') {
-        const k = logs.filter((l) => l.h[by.id]).length;
-        lvl = k === 0 ? 0 : k <= 2 ? 2 : k <= 5 ? 3 : 4;
-        text = `done on ${k} of ${cnt.length} days`;
+        const h = set.habits.find((x) => x.id === by.id);
+        const w = h ? habitWeek(h, days, mon, { counts: (d) => cnt.includes(d), starts, first, t }) : { done: 0, of: 0 };
+        lvl = dayLevel('habits', w.of ? w.done / w.of : null);
+        text = h ? habitWeekText(w, mon === monday(t)) : 'nothing to count yet';
       } else if (by.kind === 'energy') {
         const e = logs.map((l) => l.en).filter((v) => v != null);
         const avg = e.length ? e.reduce((a, b) => a + b, 0) / e.length : null;

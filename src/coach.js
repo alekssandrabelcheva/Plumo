@@ -1,4 +1,4 @@
-import { addDays, DAY_SHORT, getDay, monday, MOODS, parse, pct, today, weekDates } from './utils';
+import { addDays, DAY_SHORT, getDay, monday, MOODS, parse, pct, ruleOn, ruleText, today, weekDates } from './utils';
 
 import { SERVER_URL } from './config';
 
@@ -34,8 +34,10 @@ export function buildContext(set, days, hide = []) {
   if (set.habits.length) {
     lines.push('Habits this week (days done so far):');
     set.habits.forEach((h) => {
+      const rule = ruleOn(h, t);
       const n = dates.filter((d) => getDay(days, d).h[h.id]).length;
-      lines.push(`- ${h.name}: ${n}/${dates.length}`);
+      const of = rule.kind === 'every' && !rule.off ? `${n}/${dates.length}` : `${n}`;
+      lines.push(`- ${h.name}: ${of} (${ruleText(rule).toLowerCase()})`);
     });
   }
 

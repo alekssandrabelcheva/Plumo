@@ -1,5 +1,5 @@
 // Pure planning for morning and evening reminders (no phone APIs, so it can be unit tested).
-import { activeTrackers, addDays, getDay, keepFor, parse, today, typedNumber } from './utils';
+import { activeTrackers, addDays, getDay, habitsFor, keepFor, parse, today, typedNumber } from './utils';
 
 // iPhone keeps at most 64 waiting notifications: two a day for 30 days fit.
 const DAYS_AHEAD = 30;
@@ -49,12 +49,13 @@ export function shiftTime(h, m, by) {
 }
 
 // Is a day filled in enough that the evening reminder isn't needed?
-// All habits ticked; with no habits, anything logged. Daily "Don't forget" things must be ticked too;
+// All of the day's habits ticked; with none planned, anything logged. Daily "Don't forget" things must be ticked too;
 // one-offs may wait for weeks, so they don't count here.
 export function dayDone(set, days, d) {
   const log = getDay(days, d);
   if (keepFor(set, days, d).some((k) => k.every && !k.on)) return false;
-  if (set.habits.length) return set.habits.every((h) => log.h[h.id]);
+  const due = habitsFor(set, days, d);
+  if (due.length) return due.every((h) => log.h[h.id]);
   return activeTrackers(set).some((t) => typedNumber(log, t.id)) || !!log.en;
 }
 
@@ -65,7 +66,8 @@ export function reminderText(kind, set, days, d, t = today()) {
   const open = [...keepFor(set, days, d, t).filter((k) => k.every), ...keepFor(set, days, t, t).filter((k) => !k.every)].filter((k) => !k.on).map((k) => k.t);
   if (!open.length) return r;
   const line = open.length === 1 ? `Don’t forget: ${open[0]}.` : `${count(open.length, 'thing', 'things')} not to forget.`;
-  const habitsDone = kind === 'evening' && d === t && set.habits.length && set.habits.every((h) => getDay(days, d).h[h.id]);
+  const due = habitsFor(set, days, d);
+  const habitsDone = kind === 'evening' && d === t && due.length && due.every((h) => getDay(days, d).h[h.id]);
   return { ...r, body: habitsDone ? line : `${r.body} ${line}` };
 }
 
@@ -75,10 +77,11 @@ function baseText(kind, set, days, d, t) {
   if (kind === 'morning') {
     return { title: 'Good morning', body: set.today && set.today.one ? 'What’s the one thing for today?' : 'A minute to set up your day.' };
   }
-  if (d === t && set.habits.length) {
+  if (d === t) {
     const log = getDay(days, d);
-    const left = set.habits.filter((h) => !log.h[h.id]).length;
-    if (left && left < set.habits.length) return { title: 'How did today go?', body: `${count(left, 'habit', 'habits')} still open.` };
+    const due = habitsFor(set, days, d);
+    const left = due.filter((h) => !log.h[h.id]).length;
+    if (left && left < due.length) return { title: 'How did today go?', body: `${count(left, 'habit', 'habits')} still open.` };
   }
   return { title: 'How did today go?', body: 'A minute to look back before bed.' };
 }

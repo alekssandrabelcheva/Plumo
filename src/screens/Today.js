@@ -6,7 +6,7 @@ import { BackupNudge } from './Backup';
 import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 import { healthShare } from '../healthMath';
 import { AreaDot, Btn, Card, Chip, DateNav, Input, LinkBtn, MAX_GROW, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
-import { activeTrackers, activityStreak, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, fmtShort, isDue, keepFor, keepSub, nextPlanYear, overdue, thousands, today, weekdayName, yearInfo } from '../utils';
+import { activeTrackers, addDays, daysSince, emptyDaysBefore, fmtDay, getDay, fmtShort, habitsFor, habitWeek, habitWeekText, isDue, keepFor, keepSub, lastDays, monday, nextPlanYear, overdue, ruleOn, thousands, today, weekdayName, yearInfo } from '../utils';
 
 function Section({ title, right, children }) {
   return (
@@ -325,7 +325,10 @@ export default function Today() {
   const t = today();
   const log = getDay(days, day);
   const isToday = day === t;
-  const st = activityStreak(days);
+  // Said only when it's good news: at least half of the last days.
+  const last = lastDays(days);
+  const st = last.n > 1 && last.n * 2 >= last.of ? `Something logged on ${last.n} of the last ${last.of} days` : '';
+  const habits = habitsFor(set, days, day);
   const upd = (fn) => updateDay(day, fn);
   const setTr = (id, v) =>
     upd((d) => {
@@ -368,30 +371,34 @@ export default function Today() {
           style={{ alignSelf: 'center', minHeight: 36, marginBottom: 6 }}
         />
       ) : isToday ? (
-        // The line keeps its space while there's no streak, so the first tick doesn't move the page.
+        // The line keeps its space while there's nothing to say, so the first tick doesn't move the page.
         <T v="small" style={{ textAlign: 'center', marginBottom: 6 }} aria-hidden={!st} accessibilityElementsHidden={!st} importantForAccessibility={st ? 'auto' : 'no-hide-descendants'}>
-          {st ? `${st} ${st === 1 ? 'day' : 'days'} in a row` : '\u00a0'}
+          {st || '\u00a0'}
         </T>
       ) : null}
 
-      <Section title="Habits" right={<T v="small">{set.habits.filter((h) => log.h[h.id]).length} of {set.habits.length}</T>}>
+      <Section title="Habits" right={set.habits.length && !habits.length ? null : <T v="small">{habits.filter((h) => log.h[h.id]).length} of {habits.length}</T>}>
         {set.habits.length === 0 ? (
           <Pressable onPress={() => open('Edit')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
             <T v="empty">No habits yet. Tap to add your first.</T>
           </Pressable>
-        ) : null}
-        {set.habits.map((h) => {
+        ) : habits.length === 0 ? <T v="empty">No habits planned for {isToday ? 'today' : 'this day'}.</T> : null}
+        {habits.map((h) => {
           const on = !!log.h[h.id];
+          const times = ruleOn(h, day).kind === 'times' && monday(day) === monday(t) ? habitWeekText(habitWeek(h, days, monday(day), { counts: (d) => d <= t }), true) : '';
           const toggle = () =>
             upd((d) => {
               if (d.h[h.id]) delete d.h[h.id];
               else d.h[h.id] = true;
             });
           return (
-            <Pressable key={h.id} onPress={toggle} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={h.name || 'Habit'}
+            <Pressable key={h.id} onPress={toggle} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={h.name || 'Habit'} accessibilityHint={times || undefined}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
               <Tick on={on} />
-              <T style={[{ flex: 1 }, on && { color: th.mute }]}>{h.name || 'Untitled habit'}</T>
+              <View style={{ flex: 1 }}>
+                <T style={on && { color: th.mute }}>{h.name || 'Untitled habit'}</T>
+                {times ? <T v="small">{times}</T> : null}
+              </View>
               <AreaDot set={set} areaId={h.area} size={6} />
             </Pressable>
           );
