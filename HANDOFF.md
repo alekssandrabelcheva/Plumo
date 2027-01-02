@@ -87,7 +87,7 @@ A second team pass: user tests of the old build (4 personas), a design, a build,
 
 ## Reminders, Apple Health / Health Connect, bottom tabs (1 January 2027)
 
-- **Reminders** (Account → Reminders): morning (default 8:00) and evening (default 21:00), both off until turned on, time in 15-minute steps. Local notifications (expo-notifications), no server. The next 14 days are scheduled one by one and re-planned when the app opens or today's ticks change, so the evening one skips a day that's already filled in and names what's still open. Per phone (`plumo.reminders.<uid>`), cancelled on sign-out, removed on account delete.
+- **Reminders** (Account → Reminders): morning (default 8:00) and evening (default 21:00), both off until turned on, time in 15-minute steps. Local notifications (expo-notifications), no server. The next 14 days are scheduled one by one and re-planned when the app opens or today's ticks change, so the evening one skips a day that's already filled in. Per phone (`plumo.reminders.<uid>`), cancelled on sign-out, removed on account delete.
 - **Health** (Account → Apple Health / Health Connect): read-only; steps, water (litres → glasses), exercise minutes, sleep (asleep stages, overlaps merged, night counted on the wake-up day) and mindful minutes. First import goes back 30 days, later ones 3 days, on open, on return to the app and every 10 minutes. A Health number fills in only when higher than what's there. Only targets that are on are filled. Per phone (`plumo.health.<uid>`). In the web preview it uses labelled made-up numbers.
 - **New daily targets**: Exercise (minutes), Sleep (hours, one decimal) and Mindful minutes. Off by default; `migrate()` adds them switched off to saved data (`start: false`). No other data changed shape.
 - **Coach consent**: while Health is connected, steps, water, exercise, sleep and mindful minutes are left out of the coach summary unless "Coaches can see these numbers" is on (Apple 5.1.3).
@@ -203,3 +203,12 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
 - Morning and evening reminders name what's open. The evening one isn't skipped while a daily thing is unticked. There's no reminder at each thing's own time: add that only if the owner still forgets.
 - `adds` boxes: Enter waits for fast typing to reach the page before adding.
 - Tests: `tests/e2e/forget.js`.
+
+## Calmer reminder text (2 January 2027)
+
+- Reminders no longer list habit or "Don't forget" names (they showed on the lock screen and read like a to-do list).
+  Morning: "What's the one thing for today?" (or "A minute to set up your day."). Evening: "2 habits still open." or
+  "A minute to look back before bed." One "Don't forget" item is named ("Don't forget: Magnesium."); more become
+  "3 things not to forget." Code: `baseText` / `reminderText` in `src/reminderPlan.js`.
+- App icon not updating on a phone: `expo run:ios` reuses an existing `ios/` folder, so run
+  `npx expo prebuild --clean --platform ios` after changing icons, and delete the old app from the phone first.

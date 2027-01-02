@@ -63,26 +63,23 @@ export function reminderText(kind, set, days, d, t = today()) {
   // One-offs still open today are still open on the days ahead.
   const open = [...keepFor(set, days, d, t).filter((k) => k.every), ...keepFor(set, days, t, t).filter((k) => !k.every)].filter((k) => !k.on).map((k) => k.t);
   if (!open.length) return r;
-  const line = `Don’t forget: ${open.slice(0, 3).join(', ')}${open.length > 3 ? '…' : '.'}`;
+  const line = open.length === 1 ? `Don’t forget: ${open[0]}.` : `${count(open.length, 'thing', 'things')} not to forget.`;
   const habitsDone = kind === 'evening' && d === t && set.habits.length && set.habits.every((h) => getDay(days, d).h[h.id]);
   return { ...r, body: habitsDone ? line : `${r.body} ${line}` };
 }
 
+// Short and calm: one question or one count, never a list of names.
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function baseText(kind, set, days, d, t) {
   if (kind === 'morning') {
-    const names = set.habits.slice(0, 3).map((h) => h.name).filter(Boolean);
-    if (set.today && set.today.one) return { title: 'Good morning', body: names.length ? `What’s the one thing for today? Then: ${names.join(', ')}.` : 'What’s the one thing for today?' };
-    return { title: 'Good morning', body: names.length ? `Today: ${names.join(', ')}.` : 'A quiet look at your day takes a minute.' };
+    return { title: 'Good morning', body: set.today && set.today.one ? 'What’s the one thing for today?' : 'A minute to set up your day.' };
   }
   if (d === t && set.habits.length) {
     const log = getDay(days, d);
-    const left = set.habits.filter((h) => !log.h[h.id]).map((h) => h.name).filter(Boolean);
-    if (left.length && left.length < set.habits.length) return { title: 'How did today go?', body: `Still open: ${left.slice(0, 3).join(', ')}${left.length > 3 ? '…' : ''}.` };
+    const left = set.habits.filter((h) => !log.h[h.id]).length;
+    if (left && left < set.habits.length) return { title: 'How did today go?', body: `${count(left, 'habit', 'habits')} still open.` };
   }
-  const bits = ['tick your habits'];
-  const tr = activeTrackers(set).map((x) => x.name.toLowerCase());
-  if (tr.length) bits.push(`add your ${tr.slice(0, 2).join(' and ')}`);
-  return { title: 'How did today go?', body: `A minute before bed: ${bits.join(' and ')}.` };
+  return { title: 'How did today go?', body: 'A minute to look back before bed.' };
 }
 
 // What would be scheduled: [{kind, at: Date, title, body, date}] for the next DAYS_AHEAD days.

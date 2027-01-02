@@ -101,8 +101,10 @@ ok('14 days planned; past times skipped; evening quiet when today is done', () =
   plan = planReminders(s, set, done, noon);
   assert.equal(plan.length, 26); assert.equal(plan[0].date, addDays(t, 1));
   const half = { [t]: { h: { a: true } } };
-  assert.equal(reminderText('evening', set, half, t, t).body, 'Still open: Read.');
-  assert.match(reminderText('morning', set, {}, t, t).body, /^What’s the one thing for today\? Then: Stretch, Read\.$|^Today: Stretch, Read\.$/);
+  assert.equal(reminderText('evening', set, half, t, t).body, '1 habit still open.');
+  assert.equal(reminderText('evening', set, {}, t, t).body, 'A minute to look back before bed.');
+  assert.match(reminderText('morning', set, {}, t, t).body, /^What’s the one thing for today\?$|^A minute to set up your day\.$/);
+  assert.doesNotMatch(JSON.stringify(plan), /Stretch|Read\b/, 'no habit names on the lock screen');
   assert.equal(planReminders({ morning: { on: false }, evening: { on: false } }, set, {}, noon).length, 0);
 });
 ok('don’t forget: in the reminders, never sent to the coaches', () => {
@@ -110,11 +112,13 @@ ok('don’t forget: in the reminders, never sent to the coaches', () => {
   const set = migrate({ onboarded: true, habits: [{ id: 'a', name: 'Stretch' }], keep: [{ id: 'k1', t: 'Magnesium', every: true, from: t }, { id: 'k2', t: 'Call the dentist' }] });
   const all = { [t]: { h: { a: true } } };
   assert.equal(dayDone(set, all, t), false, 'a daily thing still open');
-  assert.equal(reminderText('evening', set, all, t, t).body, 'Don’t forget: Magnesium, Call the dentist.');
-  assert.match(reminderText('morning', set, {}, addDays(t, 3), t).body, /Don’t forget: Magnesium, Call the dentist\.$/);
+  assert.equal(reminderText('evening', set, all, t, t).body, '2 things not to forget.');
+  assert.match(reminderText('morning', set, {}, addDays(t, 3), t).body, / 2 things not to forget\.$/);
   const taken = { [t]: { h: { a: true }, k: { k1: true } } };
   assert.equal(dayDone(set, taken, t), true, 'a one-off may wait');
-  assert.match(reminderText('evening', set, taken, addDays(t, 1), t).body, /Magnesium/);
+  assert.match(reminderText('evening', set, taken, addDays(t, 1), t).body, /2 things not to forget/);
+  const onlyDaily = { ...set, keep: [set.keep[0]] };
+  assert.equal(reminderText('evening', onlyDaily, all, t, t).body, 'Don’t forget: Magnesium.');
   assert.doesNotMatch(buildContext(set, taken), /Magnesium|dentist/);
 });
 ok('coaches: Health numbers left out unless allowed', () => {
