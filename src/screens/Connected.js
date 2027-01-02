@@ -6,6 +6,7 @@ import { useStore } from '../store';
 import { Btn, Card, Chip, LinkBtn, Notice, Row, SwitchRow, T } from '../components';
 import { shiftTime, timeLabel, useReminders } from '../reminders';
 import { useLock } from '../lock';
+import { useWidget } from '../widget';
 import { LOCK_AFTER } from '../lockRules';
 import { HEALTH_NAME, HEALTH_TRACKERS, useHealth } from '../health';
 import { since } from '../sync';
@@ -84,6 +85,20 @@ export function LockCard() {
       ) : null}
       {msg ? <Notice>{msg}</Notice> : null}
       {l.pretend ? <T v="small">In this preview, Unlock opens Plumo without asking. The phone app really asks.</T> : null}
+    </Card>
+  );
+}
+
+export function WidgetCard() {
+  const w = useWidget();
+  const l = useLock();
+  if (!w || !w.available) return null;
+  const locked = l.lock.on;
+  return (
+    <Card>
+      <T v="h3">Home screen widget</T>
+      <T v="small">Today’s habits and Don’t forget, ready to tick. To add it, hold a finger on an empty part of your home screen, then tap Edit, Add Widget and Plumo.</T>
+      <SwitchRow label="Show names" sub={w.names ? (locked ? 'Anyone who sees your home screen can read them, even with the lock on.' : 'Anyone who sees your home screen can read them.') : 'The widget only shows how many are left.'} value={w.names} onValueChange={w.setNames} />
     </Card>
   );
 }

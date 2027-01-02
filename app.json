@@ -80,6 +80,20 @@
           "background": false
         }
       ],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "PlumoToday",
+              "displayName": "Today",
+              "description": "Today’s habits and things not to forget.",
+              "supportedFamilies": ["systemSmall", "systemMedium"],
+              "android": null
+            }
+          ]
+        }
+      ],
       "react-native-health-connect",
       [
         "expo-build-properties",

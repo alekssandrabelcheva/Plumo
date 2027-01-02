@@ -37,7 +37,7 @@ Each test exits non-zero on a failed check or on any console error, and saves `<
 
 `tests/e2e/lib.js` holds the shared helpers (seed a signed-in preview account, read settings + all year keys, etc.).
 
-Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, the coach server, `lock.test.mjs`: when the lock asks again, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
+Unit tests: `tests/unit.sh` (utils, merge, store prices, account deletion, the coach server, `lock.test.mjs`: when the lock asks again, `widget.test.mjs`: what the home screen widget shows and its ticks coming back, and `connected.test.mjs`: Health maths, reminder planning, coach consent)
 
 `live.js` tests live mode: sign-up and password-reset codes, offline start, backup on several phones, the coach and
 account deletion, through the real coach server, with `mock-live.js` standing in for Supabase, RevenueCat and OpenAI.

@@ -287,3 +287,21 @@ chooses whether it also asks after time away: 3 minutes (to begin with), 5 minut
   cover shows in its app switcher.
 - Tested in the iPhone simulator: wrong face, Cancel, right face, app switcher, 10 seconds and 3 minutes away, leaving with the
   question open, and the passcode page when Face ID isn't set up. Not installed on the owner's iPhone yet.
+
+## Home screen widget (2 January 2027)
+Chosen by the owner from a mockup. iPhone only, free, small and medium. The app lock above is installed on the owner's iPhone and confirmed working.
+- **Shows** today's habits (the planned ones) and Don't forget, ready to tick. Small: three, open ones first. Medium: two columns.
+  Tapping a name or its circle ticks it; anywhere else opens Plumo. Colours follow the palette. Journal, gratitude and goals never appear.
+- **Ticks work while Plumo is closed.** They wait in the widget's storage and go into the planner the next time Plumo opens, on the day
+  they were made. Until then Plumo doesn't know: the evening reminder may still come, and a one-off ticked today shows again tomorrow.
+- **Names:** shown, but hidden while the app lock is on (only "2 left today"; the names then never leave Plumo). Account → Home screen
+  widget → Show names overrides that. Kept per phone in `plumo.widget.<uid>`.
+- **Days ahead:** 14 days are prepared, so it changes at midnight by itself. After that, or signed out, it says "Open Plumo to see today".
+- **How:** `expo-widgets`. Code: `src/widgetPlan.js` (what it shows, reading ticks), `src/widget.js` (keeps it in step),
+  `src/widget/PlumoToday.ios.js` (how it looks; iOS runs it outside the app, so it can't use anything else from the app), `WidgetCard` in
+  `src/screens/Connected.js`. Tests: `tests/widget.test.mjs`. Headings use the iPhone's own serif, not Cormorant.
+- **Building for a phone with a free Apple ID:** `PLUMO_TEST_TEAM=<team id> npx expo prebuild --clean --platform ios` now sets the `.test` app id,
+  the widget's id and the team (see `app.config.js`), instead of editing the project by hand. Apple allows App Groups on free accounts.
+  Xcode must be signed in to the Apple ID the first time, to create the widget's profile. Store builds need the same App Group on the paid account.
+- Tested in the simulator: both sizes, light and dark, ticks with Plumo closed and in the background, unticking in Plumo, names hidden, signing out.
+  Not tested: midnight passing for real, and a real iPhone. Android would be separate work (ticks can't be read back there yet).

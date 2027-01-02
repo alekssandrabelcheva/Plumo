@@ -35,6 +35,10 @@ steps, water, exercise, sleep and mindful minutes, typed in or read from Health,
 If you switch it on, your phone checks your face, fingerprint or passcode. Plumo only learns whether it worked, and
 never receives or keeps that data.
 
+## Home screen widget
+The iPhone widget shows today's habits and Don't forget list from your phone. With names hidden it only shows a
+number. Nothing is sent to us.
+
 ## Reminders
 Reminders are scheduled on your phone. Nothing is sent to us.
 

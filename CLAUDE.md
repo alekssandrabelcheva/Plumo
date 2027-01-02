@@ -29,7 +29,8 @@ and `tests/README.md`. `docs/project-handoff.md` is a copy of the owner's handof
 - Unit tests: `tests/unit.sh`. Browser tests: export web, serve it, `PLUMO_URL=http://localhost:8090/ tests/e2e/run-all.sh`.
 - Apple Health / Health Connect need a development build, not Expo Go.
 - Installing on the owner's iPhone (free Apple ID, Mac with Xcode, phone on a cable):
-  `npx expo prebuild --clean --platform ios` (needed after icon or native changes, because `expo run:ios` reuses `ios/`),
+  `PLUMO_TEST_TEAM=<team id> npx expo prebuild --clean --platform ios` (needed after icon or native changes, because
+  `expo run:ios` reuses `ios/`; sets the `.test` app id and the team),
   then `EXPO_PUBLIC_ALLOW_PREVIEW=1 npx expo run:ios --device --configuration Release`. The build lasts 7 days.
   Reminders already scheduled keep their old text until the new build is opened once.
 - The web previews (app and marketing page) are claude.ai artifacts; their ids are in `HANDOFF.md`. Rebuild with

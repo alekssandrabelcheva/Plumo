@@ -31,6 +31,7 @@ import { SyncProvider } from './src/sync';
 import { cancelReminders, RemindersProvider } from './src/reminders';
 import { HealthProvider } from './src/health';
 import { LockProvider } from './src/lock';
+import { clearWidget, WidgetProvider } from './src/widget';
 import Welcome from './src/screens/Welcome';
 import Review from './src/screens/Review';
 import QuickAdd from './src/screens/QuickAdd';
@@ -303,12 +304,13 @@ const hideOpening = () => { SplashScreen.hideAsync().catch(() => {}); };
 function Gate() {
   const th = useTheme();
   const { user, ready, signOut } = useAuth();
-  // Signed out or account deleted: that account's reminders stop.
+  // Signed out or account deleted: that account's reminders and widget stop.
   const signedOut = ready && !user;
   // Already signed in when Plumo started: the app lock asks. Just signed in with a password: it doesn't.
   const wasIn = React.useRef(true);
   if (signedOut) wasIn.current = false;
-  React.useEffect(() => { if (signedOut) { hideOpening(); cancelReminders(); } }, [signedOut]);
+  const palette = usePalette();
+  React.useEffect(() => { if (signedOut) { hideOpening(); cancelReminders(); clearWidget(palette); } }, [signedOut]);
   // Backup files made for sharing aren't locked: none stay behind.
   React.useEffect(cleanBackupFiles, [user && user.id]);
   if (!PREVIEW_ALLOWED && (AUTH_MODE === 'preview' || BILLING_MODE === 'preview')) {
@@ -331,7 +333,9 @@ function Gate() {
             <NavProvider>
               <HealthProvider>
                 <RemindersProvider>
-                  <SafeShell />
+                  <WidgetProvider>
+                    <SafeShell />
+                  </WidgetProvider>
                 </RemindersProvider>
               </HealthProvider>
             </NavProvider>

@@ -8,7 +8,7 @@ import { removeAccountData, useNav, useStore } from '../store';
 import { statusLine, useSync } from '../sync';
 import { LINKS } from '../config';
 import { Btn, Card, ConfirmLink, Input, LinkBtn, Notice, PalettePicker, Row, Screen, T } from '../components';
-import { CoachCard, HealthCard, LockCard, RemindersCard } from './Connected';
+import { CoachCard, HealthCard, LockCard, RemindersCard, WidgetCard } from './Connected';
 
 export default function Account() {
   const th = useTheme();
@@ -99,6 +99,7 @@ export default function Account() {
 
       <RemindersCard />
       <LockCard />
+      <WidgetCard />
       <HealthCard />
       <CoachCard />
 

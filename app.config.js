@@ -22,5 +22,8 @@ module.exports = () => {
     if (bad.length) throw new Error(`Production build needs real https addresses for: ${bad.join(', ')}.`);
     if (process.env.EXPO_PUBLIC_ALLOW_PREVIEW === '1') throw new Error('EXPO_PUBLIC_ALLOW_PREVIEW must not be set for production.');
   }
-  return base.expo;
+  // For trying the app on a phone with a free Apple ID: its own app id (and widget id), signed by that team.
+  const team = process.env.PLUMO_TEST_TEAM;
+  if (!team) return base.expo;
+  return { ...base.expo, ios: { ...base.expo.ios, bundleIdentifier: `${base.expo.ios.bundleIdentifier}.test`, appleTeamId: team } };
 };
