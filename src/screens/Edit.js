@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { areaColor, F, useTheme } from '../theme';
 import { useNav } from '../store';
 import { useBilling } from '../billing';
-import { FREE } from '../config';
+import { FREE, freeCount, freeWord } from '../config';
 import { HABIT_IDEAS } from '../suggestions';
 import { AreasEditor, Btn, Card, Chip, RemoveBtn, Dot, Input, LinkBtn, Locked, Row, SwitchRow, T } from '../components';
 import { SheetPage, useDraft } from '../sheet';
@@ -145,7 +145,7 @@ export default function Edit() {
         <Text style={{ fontFamily: F.sans, fontSize: 20, color: th.mute }}>›</Text>
       </Pressable>
 
-      <Section title="Habits" sub={premium ? 'As many as you like.' : `${s.habits.length} of ${FREE.habits} on the free plan.`}>
+      <Section title="Habits" sub={premium ? 'As many as you like.' : freeCount(s.habits.length, 'habits')}>
         {s.habits.length === 0 ? <T v="empty">No habits yet.</T> : null}
         {s.habits.map((h) => (
           <View key={h.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: 4 }}>
@@ -157,7 +157,7 @@ export default function Edit() {
           </View>
         ))}
         {habitsFull ? (
-          <Locked text={`The free plan has room for ${FREE.habits} habits. Remove one, or go Premium for more.`} reason="Track as many habits as you like with Premium." onLeave={keep} />
+          <Locked text={`The free plan has room for ${freeWord('habits')}. Remove one, or go Premium for more.`} reason="Track as many habits as you like with Premium." onLeave={keep} />
         ) : (
           <View style={{ gap: 8 }}>
             <Input placeholder="New habit…" value={hName} onChangeText={setHName} onSubmitEditing={() => addHabit()} adds />
@@ -177,7 +177,7 @@ export default function Edit() {
         )}
       </Section>
 
-      <Section title="Goals" sub={premium ? 'As many as you like.' : `${realGoals} of ${FREE.goals} on the free plan.`}>
+      <Section title="Goals" sub={premium ? 'As many as you like.' : freeCount(realGoals, 'goals')}>
         {s.sample && s.goals.length ? <T v="small">These are examples. Adding your own goal replaces them.</T> : null}
         {s.goals.map((g) => (
           <View key={g.id} style={{ borderBottomWidth: 0.5, borderBottomColor: th.line, paddingBottom: 4 }}>
@@ -192,7 +192,7 @@ export default function Edit() {
           </View>
         ))}
         {goalsFull ? (
-          <Locked text={`The free plan has room for ${FREE.goals} goals. Remove one, or go Premium for more.`} reason="Set as many goals as you like with Premium." onLeave={keep} />
+          <Locked text={`The free plan has room for ${freeWord('goals')}. Remove one, or go Premium for more.`} reason="Set as many goals as you like with Premium." onLeave={keep} />
         ) : (
           <View style={{ gap: 8 }}>
             <Input placeholder="New goal…" next={gTitle.trim() ? targetRef : undefined} value={gTitle} onChangeText={(v) => { setGTitle(v); setGMsg(''); }} />

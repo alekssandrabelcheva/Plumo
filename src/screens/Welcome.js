@@ -5,7 +5,7 @@ import { areaColor, areaColorOf, F, useTheme } from '../theme';
 import { useStore } from '../store';
 import { useAuth } from '../auth';
 import { useBilling } from '../billing';
-import { FREE } from '../config';
+import { FREE, freeCount, freeWord } from '../config';
 import { GOAL_IDEAS, HABIT_IDEAS, WORDS } from '../suggestions';
 import { AreaPicker, AreasEditor, Btn, Chip, Dot, Input, LinkBtn, NumberField, PalettePicker, Row, SwitchRow, T, Tick } from '../components';
 import { isReading, nextAreaColor, nid, thousands, today, TODAY_SECTIONS } from '../utils';
@@ -242,7 +242,7 @@ export default function Welcome({ again, newYear, onClose }) {
     body = (
       <View style={{ gap: 12 }}>
         <T v="h2">Pick your habits</T>
-        <T mute>Small things you’d like to do most days. {premium ? '' : `The free plan has room for ${FREE.habits}.`}</T>
+        <T mute>Small things you’d like to do most days. {premium ? '' : `The free plan has room for ${freeWord('habits')}.`}</T>
         <T v="small" c={th.deep}>{habits.length}{maxH !== Infinity ? ` of ${maxH}` : ''} chosen</T>
         <View>
           {ideas.map((h) => (
@@ -268,7 +268,7 @@ export default function Welcome({ again, newYear, onClose }) {
     body = (
       <View style={{ gap: 12 }}>
         <T v="h2">Choose your goals</T>
-        <T mute>Bigger things for the year, with a number to aim for. {premium ? '' : `The free plan has room for ${FREE.goals}.`}</T>
+        <T mute>Bigger things for the year, with a number to aim for. {premium ? '' : `The free plan has room for ${freeWord('goals')}.`}</T>
         <T v="small" c={th.deep}>{goals.length}{maxG !== Infinity ? ` of ${maxG}` : ''} chosen</T>
         <View>
           {ideas.map((g) => (

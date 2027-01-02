@@ -40,7 +40,7 @@ run('acct', async () => {
   await p.getByRole('button', { name: EDIT }).click(); await p.getByText('Edit your plan', { exact: true }).waitFor();
   await p.getByText('The free plan has room for 3 habits. Remove one, or go Premium for more.').waitFor();
   assert(await has(p, '3 of 3 on the free plan.'));
-  assert(await has(p, '0 of 2 on the free plan.')); // example goals don't count
+  assert(await has(p, '0 of 1 on the free plan.')); // example goals don't count
   await shot(p, 'a-week-free');
   await p.getByText('Close', { exact: true }).click(); await p.getByText('Week analysis').waitFor();
   console.log('✓ Week: analysis locked; Edit: habit limit 3, example goals not counted; Close goes back to Week');
@@ -48,21 +48,21 @@ run('acct', async () => {
   // Example goals don't count: the first own goal replaces them; the limit is 2 own goals.
   await p.getByRole('tab', { name: 'Goals' }).click();
   await p.getByText('These are example goals. Your first own goal replaces them.').waitFor();
-  assert.equal(await p.getByText('The free plan includes 2 goals.').count(), 0);
+  assert.equal(await p.getByText('The free plan includes 1 goal.').count(), 0);
   await p.getByText('New goal', { exact: true }).click();
-  for (const [t, n] of [['Learn to swim', '10'], ['Save for a trip', '500']]) {
+  for (const [t, n] of [['Learn to swim', '10']]) {
     await type('Goal, e.g. Learn to swim', t); await type('Target (e.g. 12)', n);
     await p.getByText('Add goal', { exact: true }).click(); await p.waitForTimeout(200);
     if (await p.getByText('New goal', { exact: true }).count() && !(await p.getByPlaceholder('Goal, e.g. Learn to swim').count())) await p.getByText('New goal', { exact: true }).click();
   }
-  await p.getByText('The free plan includes 2 goals.').waitFor();
+  await p.getByText('The free plan includes 1 goal.').waitFor();
   assert.equal(await p.getByText('These are example goals. Your first own goal replaces them.').count(), 0);
-  assert.equal(await p.getByPlaceholder('Goal title').count(), 2);
-  console.log('✓ Goals: examples not counted, first own goal replaces them, limit 2 own goals');
+  assert.equal(await p.getByPlaceholder('Goal title').count(), 1);
+  console.log('✓ Goals: examples not counted, first own goal replaces them, limit 1 own goal');
 
   await p.getByText('Coach', { exact: true }).click(); await p.getByText('Coaches are part of Premium.').waitFor();
   assert.equal(await p.getByRole('tab').count(), 0, 'no tab row on Coaches');
-  await p.getByText('Close', { exact: true }).click(); await p.getByText('The free plan includes 2 goals.').waitFor();
+  await p.getByText('Close', { exact: true }).click(); await p.getByText('The free plan includes 1 goal.').waitFor();
   console.log('✓ Coaches locked; page shows Close, no tabs; Close returns to Goals');
 
   // Paywall from a lock

@@ -4,7 +4,7 @@ import { areaColor, areaColorOf, F, useTheme } from '../theme';
 import { useNav, useStore } from '../store';
 import { AreaPicker, Btn, Card, DatePicker, RemoveBtn, Dot, Fold, Input, LinkBtn, Locked, NumberField, ProgressBar, Row, Screen, T, Tick } from '../components';
 import { useBilling } from '../billing';
-import { FREE } from '../config';
+import { FREE, freeCount, freeWord } from '../config';
 import { fmtDate, goalPace, goalStatus, nid, pct, REVIEW_OPENS, reviewOpen } from '../utils';
 
 function Vision() {
@@ -187,7 +187,7 @@ export default function Goals() {
       ))}
       <Card>
         {atLimit ? (
-          <Locked text={`The free plan includes ${FREE.goals} goals.`} reason="Set as many goals as you like with Premium." />
+          <Locked text={`The free plan includes ${freeWord('goals')}.`} reason="Set as many goals as you like with Premium." />
         ) : (
           <Fold key={set.goals.length ? 'has' : 'none'} title="New goal" initial={set.goals.length === 0}>
             <NewGoal />

@@ -32,7 +32,11 @@ export const PLANS = {
 };
 
 // The free plan. Change these numbers to change the limits.
-export const FREE = { habits: 3, goals: 2 };
+export const FREE = { habits: 3, goals: 1 };
+// "3 habits", "1 goal": the free-plan limits in words.
+export const freeWord = (kind) => `${FREE[kind]} ${FREE[kind] === 1 ? kind.slice(0, -1) : kind}`;
+// Edit page line: "1 of 3 on the free plan.", or, above the limit (kept from before), "2 goals · the free plan has room for 1."
+export const freeCount = (n, kind) => (n > FREE[kind] ? `${n} ${kind} · the free plan has room for ${FREE[kind]}.` : `${n} of ${FREE[kind]} on the free plan.`);
 
 export const PREMIUM_FEATURES = [
   'AI coaches for your goals, food & water and your week',

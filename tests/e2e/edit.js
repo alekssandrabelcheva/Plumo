@@ -43,11 +43,11 @@ run('edit', async () => {
 
   // Example goals don't count; the first own goal replaces them.
   await openEdit();
-  assert(await has(p, '0 of 2 on the free plan.')); assert(await has(p, 'These are examples. Adding your own goal replaces them.'));
+  assert(await has(p, '0 of 1 on the free plan.')); assert(await has(p, 'These are examples. Adding your own goal replaces them.'));
   await typeIn(p, p.getByPlaceholder('New goal…'), 'Learn piano'); await typeIn(p, p.getByPlaceholder('Target', { exact: true }), '12'); await typeIn(p, p.getByPlaceholder('Unit', { exact: true }), 'lessons');
   await p.getByRole('button', { name: 'Add', exact: true }).click();
   assert.deepEqual(await p.getByLabel('Goal title').evaluateAll((es) => es.map((e) => e.value)), ['Learn piano']);
-  assert(await has(p, '1 of 2 on the free plan.'));
+  assert(await has(p, '1 of 1 on the free plan.'));
   console.log('✓ Edit: example goals not counted; first own goal replaces them');
 
   // Calm mind list: rename, remove (footer undo), add.
@@ -96,7 +96,8 @@ run('edit', async () => {
 
   // A new goal without a number: Save stays, says what's missing and goes to Target. Nothing is dropped.
   await openEdit();
-  const goalsBefore = (await set()).goals.length; const needs = p.getByText('Add a target number for this goal, or clear it to carry on.');
+  await p.getByLabel('Remove Learn piano').click(); // the free plan has room for one goal
+  const goalsBefore = (await set()).goals.length - 1; const needs = p.getByText('Add a target number for this goal, or clear it to carry on.');
   await typeIn(p, p.getByPlaceholder('New goal…'), 'Swim');
   await bottom(p, 'Save changes').click(); await needs.waitFor();
   assert.equal(await p.evaluate(() => document.activeElement.getAttribute('placeholder')), 'Target');

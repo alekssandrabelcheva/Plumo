@@ -28,19 +28,20 @@ run('welcome', async () => {
   await shot(p, 'w-4-habits'); console.log('✓ habits: 2 ideas + 1 custom, 4th blocked at free limit');
   await p.getByText('Continue').click();
   await p.getByText('Choose your goals').waitFor(); await noSkip();
-  await p.getByText('Run a 10K', { exact: true }).click();
   await type('Or write your own goal…', 'Learn to draw');
   // No number yet: Continue stays here and says what's missing.
   await p.getByText('Continue').click(); await p.getByText('Add a target number for this goal, or clear it to carry on.').waitFor();
   await type('Target, e.g. 12', '30'); await type('Unit, e.g. lessons', 'sketches');
   await p.getByText('Continue').click(); await p.getByText('Your Today page').waitFor();
-  await p.getByText('Back').click(); await p.getByText('2 of 2 chosen').waitFor(); await shot(p, 'w-5-goals'); console.log('✓ goals: 1 idea + 1 custom');
+  await p.getByText('Back').click(); await p.getByText('1 of 1 chosen').waitFor();
+  assert.equal(await p.getByRole('checkbox', { name: 'Run a 10K' }).getAttribute('aria-disabled'), 'true', 'a 2nd goal is blocked on the free plan');
+  await shot(p, 'w-5-goals'); console.log('✓ goals: 1 custom, 2nd blocked at free limit');
   await p.getByText('Continue').click();
   await p.getByText('Your Today page').waitFor(); await noSkip();
   await typeIn(p, p.getByLabel('Water daily goal'), '8', { clear: true, blur: true });
   await p.getByText('glasses a day · 2,000 ml').waitFor();
   await p.getByRole('switch', { name: 'Calm mind', exact: true }).click(); await shot(p, 'w-6-today');
-  await p.getByText('Back').click(); await p.getByText('Choose your goals').waitFor(); assert(await p.getByText('2 of 2 chosen').isVisible());
+  await p.getByText('Back').click(); await p.getByText('Choose your goals').waitFor(); assert(await p.getByText('1 of 1 chosen').isVisible());
   await p.getByText('Continue').click(); await p.getByText('Your Today page').waitFor();
   assert.equal(await p.getByRole('switch', { name: 'Calm mind', exact: true }).isChecked(), true);
   assert.equal(await p.getByLabel('Water daily goal').inputValue(), '8');
@@ -51,7 +52,7 @@ run('welcome', async () => {
   await p.getByText('Year of').waitFor();
   let s = await set();
   assert.equal(s.word, 'Brave'); assert.deepEqual(s.habits.map((h) => h.name), ['Move for 30 minutes', 'Read 20 pages', 'Water the plants']);
-  assert.deepEqual(s.goals.map((g) => g.title), ['Run a 10K', 'Learn to draw']); assert.equal(s.goals[1].target, 30); assert.equal(s.trackers[0].goal, 8);
+  assert.deepEqual(s.goals.map((g) => g.title), ['Learn to draw']); assert.equal(s.goals[0].target, 30); assert.equal(s.trackers[0].goal, 8);
   assert.equal(s.today.calm, true); assert.equal(s.onboarded, true); assert.equal(s.sample, false);
   await shot(p, 'w-8-today'); console.log('✓ setup saved: word, habits, goals, targets, Today extras');
 

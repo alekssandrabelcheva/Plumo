@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native'
 import { F, mix, useTheme } from '../theme';
 import { useBilling } from '../billing';
 import { useNav } from '../store';
-import { FREE, LINKS, PREMIUM_FEATURES } from '../config';
+import { FREE, freeWord, LINKS, PREMIUM_FEATURES } from '../config';
 import { Btn, Card, LinkBtn, Row, Screen, T } from '../components';
 
 function PlanOption({ p, on, onPress }) {
@@ -98,7 +98,7 @@ export default function Paywall() {
           </Row>
         ))}
         <T v="small">
-          Free always includes Today, your journal, {FREE.habits} habits and {FREE.goals} goals.
+          Free always includes Today, your journal, {freeWord('habits')} and {freeWord('goals')}.
         </T>
       </Card>
 

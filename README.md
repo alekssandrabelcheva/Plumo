@@ -75,7 +75,7 @@ Never ship a store build in preview mode.
 ## Free and Premium
 
 Set in `src/config.js`:
-- Free: Today, journal, word of the year and vision, a simple week view, `FREE.habits` (3) habits and `FREE.goals` (2) goals.
+- Free: Today, journal, word of the year and vision, a simple week view, `FREE.habits` (3) habits and `FREE.goals` (1) goal.
 - Premium (€3.99/month or €29.99/year, 7-day trial on yearly): unlimited habits and goals, week insights,
   medals, energy and life-area charts, the 2027 weeks grid, AI coaches.
 

@@ -17,7 +17,7 @@ Code: https://github.com/alekssandrabelcheva/Plumo (branch main)
 - Name Plumo, tagline "A quiet place for a big year." Very minimalist look; Cormorant Garamond + DM Sans; Forest palette by default (#f8f9f5 / #232922 / #6f9673 / deep #33553f), Clay and Ocean to choose; dark mode.
 - Tabs at the bottom: Today, Week, + (quick add), Goals, Journal. Header: Edit, Coach, account initial.
 - Account required (Supabase). Premium €3.99/month or €29.99/year with 7-day trial (RevenueCat).
-- Free: Today, journal, word and vision, simple week view, 3 habits (`FREE` in src/config.js; user first suggested 2), 2 goals, year-review numbers and questions.
+- Free: Today, journal, word and vision, simple week view, 3 habits (`FREE` in src/config.js; user first suggested 2), 1 goal (was 2 until 2 January 2027), year-review numbers and questions.
 - Premium: unlimited habits/goals, week insights, medals and charts, year in weeks, full year review, AI coaches.
 - The plan year is stored (`set.year`); marketing never names a fixed year ("your next year").
 - December: pop-up invites a year review; then "Plan next year" reruns setup, keeping habits and carrying over unfinished goals.
@@ -221,3 +221,10 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
   (light icon background #eef3e8). `assets/logo.svg`, splash and notification colours in `app.json`, and the
   marketing page follow. Tinted and one-colour icons are unchanged.
 - After pulling, rebuild the iPhone app with `npx expo prebuild --clean --platform ios` so the new icon is used.
+
+## Free plan: 3 habits and 1 goal (2 January 2027)
+
+- `FREE.goals` is now 1 (was 2). Wording comes from `freeWord` / `freeCount` in `src/config.js` ("1 goal",
+  "0 of 1 on the free plan."). Free accounts that already have 2 goals keep both; Edit says
+  "2 goals · the free plan has room for 1." and no new goal can be added until one is removed or they go Premium.
+- Marketing: "One year goal with milestones". Tests updated: welcome, edit, acct.
