@@ -8,7 +8,8 @@ run('colours', async () => {
   const radio = (n) => p.getByRole('radio', { name: n, exact: true });
   const titleColour = () => p.getByText('Plumo', { exact: true }).first().evaluate((e) => getComputedStyle(e).color);
   await radio('Ocean').waitFor();
-  assert.equal(await radio('Clay').getAttribute('aria-checked'), 'true', 'starts with the original');
+  assert.equal(await radio('Forest').getAttribute('aria-checked'), 'true', 'starts with Forest, the default');
+  assert.equal(await titleColour(), 'rgb(35, 41, 34)', 'Forest colours before anything is chosen');
   await radio('Ocean').click();
   assert.equal(await radio('Ocean').getAttribute('aria-checked'), 'true');
   assert.equal(await p.evaluate(() => localStorage.getItem('plumo.palette')), 'ocean');

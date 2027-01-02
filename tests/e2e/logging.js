@@ -131,7 +131,7 @@ run('logging', async () => {
   assert(await p.getByText('Tap 1 to 10', { exact: true }).isVisible());
   assert(await p.getByText('Low', { exact: true }).isVisible() && await p.getByText('High', { exact: true }).isVisible());
   const emptyBar = await p.getByLabel('Energy 6', { exact: true }).evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor);
-  assert.equal(emptyBar, 'rgb(217, 206, 198)', 'empty energy bar uses the track colour');
+  assert.equal(emptyBar, 'rgb(204, 212, 198)', 'empty energy bar uses the track colour');
   await p.getByLabel('Energy 6', { exact: true }).click(); await p.getByText('6 of 10', { exact: true }).waitFor();
   console.log('✓ energy: "Tap 1 to 10", Low / High, track colour, "6 of 10" after a tap');
 

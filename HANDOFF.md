@@ -14,7 +14,7 @@ Code: https://github.com/alekssandrabelcheva/Plumo (branch main)
 - Marketing page: https://claude.ai/artifact/5pXx3Ry6PUk3kK9qWnDyUz (slug 270795b7-4758-4d0b-aeee-5c20421f1f07)
 
 ## Decisions
-- Name Plumo, tagline "A quiet place for a big year." Very minimalist look; Cormorant Garamond + DM Sans; #fbf8f5 / #2d2420 / rose #c4826f / deep #7c4434; dark mode.
+- Name Plumo, tagline "A quiet place for a big year." Very minimalist look; Cormorant Garamond + DM Sans; Forest palette by default (#f8f9f5 / #232922 / #6f9673 / deep #33553f), Clay and Ocean to choose; dark mode.
 - Tabs at the bottom: Today, Week, + (quick add), Goals, Journal. Header: Edit, Coach, account initial.
 - Account required (Supabase). Premium €3.99/month or €29.99/year with 7-day trial (RevenueCat).
 - Free: Today, journal, word and vision, simple week view, 3 habits (`FREE` in src/config.js; user first suggested 2), 2 goals, year-review numbers and questions.
@@ -188,7 +188,7 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
 ## Colours, due-date calendar, opening screen (1 January 2027)
 
 - Three palettes in `src/theme.js`: Clay (the original), Ocean and Forest, each light and dark, each with its own eight life-area colours. Chosen in Account or on the first welcome page (`PalettePicker`). Saved on the phone under `plumo.palette`, not in the planner, so no `migrate()` step and no syncing. Use `useTheme()` for every colour; never write one into a screen.
-- The app icon and the opening screen stay in the Clay colours.
+- The app icon and the opening screen are in the Forest colours (see 2 January below).
 - Due dates are picked from a calendar (`DatePicker` in `src/components.js`), for new and existing goals. Days before today can't be picked. The owner agreed to this extra.
 - Added `expo-splash-screen` (owner agreed). The logo stays up until the first page is ready (`hideOpening` in `App.js`), so there is no blank flash. Its settings are in `app.json`; `assets/splash.png` and `splash-dark.png` are now just the mark, square.
 - Tests: `tests/e2e/colours.js`.
@@ -212,3 +212,12 @@ Went through the code for unfinished parts, and ran Plumo day by day over six si
   "3 things not to forget." Code: `baseText` / `reminderText` in `src/reminderPlan.js`.
 - App icon not updating on a phone: `expo run:ios` reuses an existing `ios/` folder, so run
   `npx expo prebuild --clean --platform ios` after changing icons, and delete the old app from the phone first.
+
+## Forest green by default (2 January 2027)
+
+- New installs start in the Forest palette (`DEFAULT_PALETTE` in `src/theme.js`; Forest is listed first). People who
+  never picked a palette also move to Forest; anyone who picked one keeps it (`plumo.palette`).
+- App icons (light, dark, Android adaptive) and opening screens recoloured to Forest with the same drawing
+  (light icon background #eef3e8). `assets/logo.svg`, splash and notification colours in `app.json`, and the
+  marketing page follow. Tinted and one-colour icons are unchanged.
+- After pulling, rebuild the iPhone app with `npx expo prebuild --clean --platform ios` so the new icon is used.

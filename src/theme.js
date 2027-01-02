@@ -2,12 +2,27 @@ import { useSyncExternalStore } from 'react';
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Three colour palettes, each with a light and a dark version. Clay is the original.
+// Three colour palettes, each with a light and a dark version. Forest is the default (and the app icon);
+// Clay was the original.
 // rose is the accent and deep the strong colour, whatever their hue; fill is for filled buttons
 // (dark enough for white text to pass contrast checks); undo is for text on the dark Undo bar.
 // areas: eight colours that stay distinguishable from each other in a chart. An area saves its
 // place in this list, not the colour, so changing palette recolours the areas too.
 export const PALETTES = {
+  forest: {
+    name: 'Forest',
+    light: {
+      bg: '#f8f9f5', card: '#f8f9f5', ink: '#232922', mute: '#626b5f', line: '#e1e6db',
+      rose: '#6f9673', deep: '#33553f', cell: '#e8ece3', danger: '#b03a2e', onRose: '#fbfdf9',
+      fill: '#33553f', thumb: '#ffffff', track: '#ccd4c6', undo: '#b6d6b6',
+    },
+    dark: {
+      bg: '#131814', card: '#131814', ink: '#e7ede4', mute: '#98a396', line: '#252c25',
+      rose: '#93b995', deep: '#b6d6b6', cell: '#1f2620', danger: '#ef8a76', onRose: '#131814',
+      fill: '#93b995', thumb: '#e7ede4', track: '#384238', undo: '#33553f',
+    },
+    areas: ['#33553f', '#6f9673', '#d4b878', '#6d8ea6', '#a8703f', '#a3a05c', '#7c7396', '#3f8583'],
+  },
   clay: {
     name: 'Clay',
     light: {
@@ -36,20 +51,6 @@ export const PALETTES = {
     },
     areas: ['#2b4a68', '#5f8bb0', '#d2b784', '#86a08a', '#8a7ba6', '#3f8a8c', '#a5713f', '#7d8790'],
   },
-  forest: {
-    name: 'Forest',
-    light: {
-      bg: '#f8f9f5', card: '#f8f9f5', ink: '#232922', mute: '#626b5f', line: '#e1e6db',
-      rose: '#6f9673', deep: '#33553f', cell: '#e8ece3', danger: '#b03a2e', onRose: '#fbfdf9',
-      fill: '#33553f', thumb: '#ffffff', track: '#ccd4c6', undo: '#b6d6b6',
-    },
-    dark: {
-      bg: '#131814', card: '#131814', ink: '#e7ede4', mute: '#98a396', line: '#252c25',
-      rose: '#93b995', deep: '#b6d6b6', cell: '#1f2620', danger: '#ef8a76', onRose: '#131814',
-      fill: '#93b995', thumb: '#e7ede4', track: '#384238', undo: '#33553f',
-    },
-    areas: ['#33553f', '#6f9673', '#d4b878', '#6d8ea6', '#a8703f', '#a3a05c', '#7c7396', '#3f8583'],
-  },
 };
 Object.values(PALETTES).forEach((p) => {
   p.light = { ...p.light, dark: false, areas: p.areas };
@@ -59,17 +60,18 @@ Object.values(PALETTES).forEach((p) => {
 // The chosen palette belongs to this phone, like reminders: it isn't part of the planner or the
 // backup, and it also colours the sign-in page.
 const PALETTE_KEY = 'plumo.palette';
+export const DEFAULT_PALETTE = 'forest';
 const listeners = new Set();
 let palette = null; // null until read from the phone
 const show = (id) => {
-  palette = PALETTES[id] ? id : 'clay';
+  palette = PALETTES[id] ? id : DEFAULT_PALETTE;
   listeners.forEach((f) => f());
 };
 const subscribe = (f) => {
   listeners.add(f);
   return () => listeners.delete(f);
 };
-AsyncStorage.getItem(PALETTE_KEY).then((v) => palette || show(v)).catch(() => palette || show('clay'));
+AsyncStorage.getItem(PALETTE_KEY).then((v) => palette || show(v)).catch(() => palette || show(DEFAULT_PALETTE));
 
 export function setPalette(id) {
   show(id);
@@ -89,7 +91,7 @@ export const F = {
 
 export function useTheme() {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  return PALETTES[usePalette() || 'clay'][scheme];
+  return PALETTES[usePalette() || DEFAULT_PALETTE][scheme];
 }
 
 // Area colour, lightened a little in dark mode so the deep brown stays visible.

@@ -27,7 +27,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon-mono.png",
-        "backgroundColor": "#fbf1ea"
+        "backgroundColor": "#eef3e8"
       },
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
@@ -50,10 +50,10 @@
           "image": "./assets/splash.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#fbf8f5",
+          "backgroundColor": "#f8f9f5",
           "dark": {
             "image": "./assets/splash-dark.png",
-            "backgroundColor": "#1a1513"
+            "backgroundColor": "#131814"
           }
         }
       ],
@@ -62,7 +62,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#7c4434",
+          "color": "#33553f",
           "enableRemoteNotifications": false
         }
       ],
