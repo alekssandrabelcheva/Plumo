@@ -26,3 +26,4 @@ node tests/lock.test.mjs
 sed "s#from './utils'#from './utils.mjs'#" src/widgetPlan.js > tests/tmp/widgetPlan.mjs
 TZ=Europe/Athens node tests/widget.test.mjs
 TZ=America/New_York node tests/widget.test.mjs | tail -1
+node tests/widget-near.test.mjs

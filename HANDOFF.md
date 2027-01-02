@@ -305,3 +305,13 @@ Chosen by the owner from a mockup. iPhone only, free, small and medium. The app 
   Xcode must be signed in to the Apple ID the first time, to create the widget's profile. Store builds need the same App Group on the paid account.
 - Tested in the simulator: both sizes, light and dark, ticks with Plumo closed and in the background, unticking in Plumo, names hidden, signing out.
   Not tested: midnight passing for real, and a real iPhone. Android would be separate work (ticks can't be read back there yet).
+
+### Quicker ticks on the widget (2 January 2027)
+The widget is on the owner's iPhone and works; the owner found ticking a little slow. iOS redraws every prepared day on each tick,
+and there are 15. `plugins/widget-near-days.js` now hands it only today and the next two days. The rest stays stored, and the widget
+asks for the next days each midnight. In the simulator a redraw went from about 0.6 to 0.1-0.2 seconds (the 0.6 included a second size).
+- It edits the widget file expo-widgets generates, so it must stay listed before `expo-widgets` in `app.json`.
+  `tests/widget-near.test.mjs` fails if an update of expo-widgets changes that file. Needs a prebuild to take effect.
+- The first tick after a while can still take a moment longer: that is iOS waking the widget, which Plumo can't change.
+- Checked: a new day starting by itself (with moved dates), and ticks landing on the right day.
+- The simulator can leave a ticked row pale until the next touch. Apple's Reminders widget did the same there, so it isn't Plumo.

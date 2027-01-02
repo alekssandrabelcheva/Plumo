@@ -80,6 +80,7 @@
           "background": false
         }
       ],
+      "./plugins/widget-near-days",
       [
         "expo-widgets",
         {
